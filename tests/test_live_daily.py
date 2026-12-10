@@ -15,6 +15,10 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
+# The forward-path archive: none, unless a test supplies one.
+os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
+os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
+
 import desk  # noqa: E402
 import live_feed as lf  # noqa: E402
 from i18n import LANGS, STRINGS, date_short  # noqa: E402

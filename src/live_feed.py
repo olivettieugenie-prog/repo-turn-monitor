@@ -30,6 +30,10 @@ DATES = ["as_of_date", "target_date"]
 FORWARD_URL = RAW_URL.replace("forecast.csv", "forward.csv")
 FORWARD_LOCAL = ROOT / "data" / "live" / "forward.csv"
 FORWARD_DATES = ["as_of_date", "date"]
+# Every forward path the job has issued, with the turn quantiles shown at the
+# time (src/archive.py). REPO_ARCHIVE_URL and REPO_ARCHIVE_LOCAL override it.
+ARCHIVE_URL = RAW_URL.replace("forecast.csv", "forward_archive.csv")
+ARCHIVE_LOCAL = ROOT / "data" / "live" / "forward_archive.csv"
 # The daily table the job rebuilt on its last run, for display (header, strip,
 # charts, analogs). REPO_DAILY_URL and REPO_DAILY_LOCAL override it; the last
 # fallback is main's data/processed/daily.csv, the frozen backtest snapshot.
@@ -86,6 +90,14 @@ def load_forward(url: str | None = None, local: Path | None = None,
     """The forward path, with the same GitHub-then-local fallback."""
     url = url or os.environ.get("REPO_FORWARD_URL", FORWARD_URL)
     local = Path(local or os.environ.get("REPO_FORWARD_LOCAL", FORWARD_LOCAL))
+    return load(url, local, timeout, dates=FORWARD_DATES)
+
+
+def load_archive(url: str | None = None, local: Path | None = None,
+                 timeout: float = 10) -> tuple[pd.DataFrame | None, str]:
+    """The forward-path archive, with the same GitHub-then-local fallback."""
+    url = url or os.environ.get("REPO_ARCHIVE_URL", ARCHIVE_URL)
+    local = Path(local or os.environ.get("REPO_ARCHIVE_LOCAL", ARCHIVE_LOCAL))
     return load(url, local, timeout, dates=FORWARD_DATES)
 
 

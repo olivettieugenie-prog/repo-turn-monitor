@@ -15,8 +15,14 @@ What it does, in order
   3. Bounds it with the 10th and 90th percentiles of the last 250 walk-forward
      errors, as src/intervals.py does; every one of those errors is for a
      target date already published.
-  4. Appends one row to data/live/forecast.csv and fills in the realised value
+  4. Labels the call high, medium or low confidence from the spread between
+     three forecasts of the same day (naive carry-forward, AR(1), two-stage),
+     cut at the tertiles of the last 250 walk-forward spreads; see
+     src/confidence.py for the backtest that justifies the label.
+  5. Appends one row to data/live/forecast.csv and fills in the realised value
      of every earlier row whose target date has since been published.
+  6. Writes the 20-day forward path to data/live/forward.csv; the workflow
+     then adds it to data/live/forward_archive.csv (src/archive.py).
 
 Timing: what exists when the job runs
   The workflow runs at 14:37 UTC on weekdays (backup 15:47), 9:37 a.m. ET in
@@ -53,6 +59,7 @@ import forward_backtest as fb  # noqa: E402
 import model_lasso as m  # noqa: E402
 from build_dataset import BASE_MIN, BASE_WIN, calendar_flags  # noqa: E402
 from intervals import error_quantiles  # noqa: E402
+import confidence  # noqa: E402
 from market_calendar import business_days, fomc_effective_day, next_business_day  # noqa: E402
 
 WORK = ROOT / ".live_work"
@@ -65,6 +72,7 @@ FLAGS = ["month_end", "quarter_end", "year_end", "mid_settle", "month_start"]
 COLUMNS = [
     "run_time_utc", "as_of_date", "target_date",
     "forecast_bp", "lower_bp", "upper_bp", "ar1_bp",
+    "naive_bp", "spread_bp", "confidence", "conf_t1_bp", "conf_t2_bp",
     *FLAGS, "rate_change", "range_unconfirmed",
     "target_lo", "target_hi", "base_bp", "implied_sofr_pct",
     "implied_sofr_lo_pct", "implied_sofr_hi_pct",
@@ -256,6 +264,10 @@ def main() -> int:
 
     res, _, _ = m.walk_forward(X, y, when, window=m.WINDOW)
     ql, qh = error_quantiles((res["y"] - res["two_stage"]).to_numpy())
+    naive = float(x["dev_w"].iloc[0])
+    spread = float(np.std([naive, a, f], ddof=1))
+    t1, t2 = confidence.thresholds(confidence.spread(res).to_numpy())
+    level = confidence.level_of(spread, t1, t2)
     sofr_f, base = implied_sofr(d, hi, f)
 
     rrp_date, rrp, drrp = latest_level(WORK / "data" / "raw" / "rrp.csv", "rrp_bn")
@@ -264,6 +276,8 @@ def main() -> int:
         "run_time_utc": now, "as_of_date": as_of.date().isoformat(),
         "target_date": target.date().isoformat(),
         "forecast_bp": f, "lower_bp": f + ql, "upper_bp": f + qh, "ar1_bp": a,
+        "naive_bp": naive, "spread_bp": spread, "confidence": level,
+        "conf_t1_bp": t1, "conf_t2_bp": t2,
         **x[FLAGS].iloc[0].astype(int).to_dict(),
         "rate_change": change, "range_unconfirmed": unconfirmed,
         "target_lo": lo, "target_hi": hi, "base_bp": base,
@@ -283,7 +297,7 @@ def main() -> int:
 
     print(f"as of {as_of.date()} -> target {target.date()}: "
           f"{f:+.2f} bp [{f + ql:+.2f}, {f + qh:+.2f}], AR(1) {a:+.2f}; "
-          f"implied SOFR {sofr_f:.3f}%  flags "
+          f"implied SOFR {sofr_f:.3f}%  confidence {level} (spread {spread:.2f} bp)  flags "
           + ", ".join(c for c in FLAGS if row[c]) + (" rate change" if change else "")
           + (" RANGE UNCONFIRMED" if unconfirmed else ""))
     print(f"scored rows: {int(live['realised_bp'].notna().sum())} of {len(live)}; wrote {LIVE}")

@@ -20,6 +20,9 @@ sys.path.insert(0, str(ROOT / "src"))
 # data branch serves today: an unreachable URL and no local copy.
 os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
+# The forward-path archive: none, unless a test supplies one.
+os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
+os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
 
 import pandas as pd  # noqa: E402
 
@@ -27,10 +30,11 @@ import dashboard as db  # noqa: E402
 from i18n import LANGS, STRINGS  # noqa: E402
 
 HEADING = {"forward": "fwd_title", "turns": "turns_title", "term-roll": "calc_title",
-           "calendar": "s2", "corridor": "s1", "model": "s3", "carry": "s4",
-           "value": "s5", "method": "method_title"}
+           "track": "track_title", "evolution": "evo_title", "horizon": "hz_title",
+           "calendar": "s2", "corridor": "s1", "model": "s3", "confidence": "s6",
+           "carry": "s4", "value": "s5", "method": "method_title"}
 TABLE_KEYS = ["dl_turns", "dl_analogs", "dl_r2", "dl_dm", "dl_cov", "dl_turnscores",
-              "dl_rival", "dl_rules", "dl_value_qe", "dl_value_me"]
+              "dl_rival", "dl_conf", "dl_rules", "dl_value_qe", "dl_value_me"]
 KEYS = ("REPO_LIVE_URL", "REPO_LIVE_LOCAL", "REPO_TODAY", "REPO_FORWARD_URL", "REPO_FORWARD_LOCAL")
 
 
@@ -66,12 +70,15 @@ class LayoutTest(unittest.TestCase):
                 with self.subTest(lang=lang, theme=theme):
                     at = self.run_app(lang, theme)
                     anchors = {h.proto.anchor: h.value for h in at.subheader if h.proto.anchor}
-                    self.assertEqual(set(anchors), set(db.SECTIONS))
+                    self.assertEqual(set(anchors), set(db.ALL_SECTIONS))
+                    self.assertEqual([t.label for t in at.tabs],
+                                     [STRINGS[lang][k] for k in ("tab_forecast", "tab_track",
+                                                                 "tab_research")])
                     for sec, key in HEADING.items():
                         self.assertEqual(anchors[sec], STRINGS[lang][key])
                     nav = " ".join(h.proto.body for h in at.html)
                     self.assertEqual(re.findall(r'href="#([\w-]+)"', nav), db.SECTIONS)
-                    self.assertGreaterEqual(len(at.expander), 8)     # analogs + 7 in Method
+                    self.assertGreaterEqual(len(at.expander), 9)     # analogs + 8 in Method
 
     def test_every_table_has_a_csv_download(self):
         for lang in LANGS:

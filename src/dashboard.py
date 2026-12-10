@@ -14,7 +14,15 @@ import pandas as pd
 from i18n import STRINGS, num
 
 ROOT = Path(__file__).resolve().parent.parent
-SECTIONS = ["forward", "turns", "term-roll", "corridor", "calendar", "model", "carry", "value", "method"]
+# The page has three tabs. Anchors only scroll within the visible tab, so the
+# sticky section links cover the long Research tab alone.
+TABS = {
+    "forecast": ["forward", "turns", "term-roll"],
+    "track": ["track", "evolution", "horizon"],
+    "research": ["calendar", "corridor", "model", "confidence", "carry", "value", "method"],
+}
+SECTIONS = TABS["research"]
+ALL_SECTIONS = [s for tab in TABS.values() for s in tab]
 
 
 def css_vars(c: dict) -> str:
@@ -132,3 +140,46 @@ def strip_html(tiles: list[dict], lang: str) -> str:
             f'<div class="t-foot"><span class="t-chg {f["dir"]}">{html.escape(f["change"])}</span>'
             f'<span class="t-date">{html.escape(f["date"])}</span></div></div>')
     return f'<div class="strip" role="list">{"".join(cells)}</div>'
+
+
+# ---------------------------------------------------------- turn cards
+def turn_cards_html(cards: list[dict], lang: str) -> str:
+    """One card per turn: the last turn that printed, then the next ones.
+
+    Each card dict has date, kind, and either printed_bp (with q90_bp, which
+    may be None) or, for an upcoming turn, days and q90_bp with sofr_pct, or
+    hist_bp for a year-end. The colour of a printed card follows whether the
+    print stayed at or below the 90% line, and the words say it too."""
+    s = STRINGS[lang]
+    out = []
+    for c in cards:
+        head = f'{c["date"].day} {s["months"][c["date"].month - 1]} {c["date"].year}'
+        kind = s[f'turn_{c["kind"]}']
+        if c.get("printed_bp") is not None:
+            v = num(c["printed_bp"], 1, lang, sign=True)
+            q = c.get("q90_bp")
+            if q is None or q != q:
+                foot, cls = s["card_noline"], "flat"
+            elif c["printed_bp"] <= q:
+                foot, cls = s["card_held"].format(q=num(q, 1, lang, sign=True)), "up"
+            else:
+                foot, cls = s["card_broke"].format(q=num(q, 1, lang, sign=True)), "down"
+            value = s["card_printed"].format(v=v)
+            when = ""
+        else:
+            cls = "flat"
+            when = s["card_days"].format(d=c["days"])
+            if c.get("q90_bp") is not None:
+                value = s["card_line"].format(v=num(c["q90_bp"], 1, lang, sign=True),
+                                              s=num(c["sofr_pct"], 2, lang))
+            else:
+                value = s["card_hist"].format(v=num(c["hist_bp"], 0, lang, sign=True))
+            foot = s["card_awaiting"]
+        out.append(
+            f'<div class="turn-card{" past" if c.get("printed_bp") is not None else ""}" role="listitem">'
+            f'<div class="t-label">{html.escape(kind + (" · " + when if when else ""))}</div>'
+            f'<div class="t-head">{html.escape(head)}</div>'
+            f'<div class="t-line">{html.escape(value)}</div>'
+            f'<div class="t-foot {cls}">{html.escape(foot)}</div></div>')
+    return (f'<div class="turn-cards" role="list" aria-label="{html.escape(s["cards_aria"])}">'
+            f'{"".join(out)}</div>')

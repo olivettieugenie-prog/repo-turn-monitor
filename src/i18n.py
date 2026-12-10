@@ -158,7 +158,11 @@ EN: dict[str, object] = {
     "timing_note": (
         "The forecast for day D therefore exists only on the morning of D, once "
         "SOFR for D − 1 is out: it is a same-day nowcast, not a call made the "
-        "evening before."
+        "evening before. In practice GitHub starts the scheduled job 1 to 22 "
+        "hours late (median 7.5 hours over November 2026), so a forecast is "
+        "often written after the trading day it covers. It never sees the "
+        "outcome: SOFR for D is published at about 8:00 a.m. ET on D + 1, and "
+        "the Track record tab checks every forecast against that time."
     ),
     "footer_sources": (
         "Sources: [NY Fed markets API](https://markets.newyorkfed.org/static/docs/markets-api.html) "
@@ -228,7 +232,7 @@ EN: dict[str, object] = {
     "tt_sofr": "implied SOFR",
     "tt_cov": "tested coverage",
     "tt_status": "status",
-    "track_title": "Track record",
+    "track_title": "Next-day call, scored every day",
     "track_call": "Same-day call, {date}",
     "track_hit": "Hit rate {hit}% · scored days: {n} · since {start}.",
     "track_none_scored": "No forecast scored yet; the record started on {start}.",
@@ -248,8 +252,9 @@ EN: dict[str, object] = {
     "hdr_asof_nolive": "Rates to {rates} · ON RRP to {rrp} · TGA to {tga} · no live forecast yet",
     "hdr_delay": (
         "Data delay: SOFR and EFFR publish the next business day at about 8:00 "
-        "and 9:00 ET, the TGA a day later; the forecast job runs at 14:37 UTC, "
-        "with a backup at 15:47."
+        "and 9:00 ET, the TGA a day later. The job is scheduled at 14:37 UTC "
+        "but GitHub often starts it hours late; every forecast is still "
+        "issued before its print."
     ),
     "about_title": "About this page",
     "nav_label": "Sections",
@@ -783,7 +788,12 @@ FR: dict[str, object] = {
     "timing_note": (
         "La prévision du jour D n'existe donc que le matin de D, une fois le "
         "SOFR de D − 1 publié : c'est une estimation du jour même, pas une "
-        "décision prise la veille au soir."
+        "décision prise la veille au soir. En pratique, GitHub lance la tâche "
+        "programmée avec 1 à 22 heures de retard (7,5 heures en médiane en "
+        "novembre 2026), si bien qu'une prévision est souvent écrite après la "
+        "séance qu'elle couvre. Elle ne voit jamais le résultat : le SOFR de D "
+        "est publié vers 8 h (heure de New York) le jour D + 1, et l'onglet "
+        "Suivi vérifie chaque prévision par rapport à cette heure."
     ),
     "footer_sources": (
         "Sources : [API des marchés de la Fed de New York](https://markets.newyorkfed.org/static/docs/markets-api.html) "
@@ -856,7 +866,7 @@ FR: dict[str, object] = {
     "tt_sofr": "SOFR implicite",
     "tt_cov": "couverture testée",
     "tt_status": "statut",
-    "track_title": "Historique",
+    "track_title": "Prévision du lendemain, évaluée chaque jour",
     "track_call": "Prévision du jour, {date}",
     "track_hit": "Taux de réussite {hit} % · jours évalués : {n} · depuis le {start}.",
     "track_none_scored": "Aucune prévision évaluée pour l'instant ; l'historique a commencé le {start}.",
@@ -876,8 +886,10 @@ FR: dict[str, object] = {
                         "prévision en conditions réelles"),
     "hdr_delay": (
         "Délai des données : SOFR et EFFR sont publiés le jour ouvré suivant "
-        "vers 8 h et 9 h (heure de New York), le TGA un jour plus tard ; la "
-        "tâche de prévision tourne à 14 h 37 UTC, avec une reprise à 15 h 47."
+        "vers 8 h et 9 h (heure de New York), le TGA un jour plus tard. La "
+        "tâche est programmée à 14 h 37 UTC mais GitHub la lance souvent avec "
+        "des heures de retard ; chaque prévision reste émise avant sa "
+        "publication."
     ),
     "about_title": "À propos de cette page",
     "nav_label": "Sections",
@@ -1305,6 +1317,254 @@ FR: dict[str, object] = {
         "figurent dans le README du dépôt."
     ),
 }
+
+# Tabs, the answer-first header, the track record tab and the confidence test
+# (added December 2026). Kept in one block per language so the pair is easy
+# to compare.
+EN.update({
+    "tab_forecast": "Forecast",
+    "tab_track": "Track record",
+    "tab_research": "Research",
+    "hero_print_label": "Next print · {date}",
+    "hero_print_cap": "{dev} bp vs 60-day median · 80% range {lo}–{hi}%",
+    "hero_conf": "Confidence: {level}",
+    "conf_high": "high",
+    "conf_medium": "medium",
+    "conf_low": "low",
+    "conf_na": "not computed for this run",
+    "hero_turn_label": "Next turn · {kind} · {date} · {days} days",
+    "hero_turn_cap": (
+        "90% line: SOFR at or below it on {cov}% of past {kinds} at this "
+        "horizon. Median {q50} bp vs top of range."
+    ),
+    "hero_ye_value": "history only",
+    "hero_ye_cap": (
+        "No model for year-ends. Past {n}: median {med} bp, highest {max} bp "
+        "vs top of range."
+    ),
+    "hero_rec_label": "Live record since {start}",
+    "hero_rec_value": "{k}/{n} in range",
+    "hero_rec_cap": "Target 80%. 95% interval for the true rate: {lo}–{hi}%.",
+    "hero_rec_none": "no day scored yet",
+    "cards_aria": "Last turn and the next ones",
+    "card_printed": "printed {v} bp",
+    "card_held": "at or below the 90% line ({q} bp)",
+    "card_broke": "above the 90% line ({q} bp)",
+    "card_noline": "no 90% line archived",
+    "card_awaiting": "awaiting print",
+    "card_line": "90% line {v} bp · SOFR {s}%",
+    "card_hist": "history only: past median {v} bp",
+    "card_days": "in {d} days",
+    "trk_period": "Period",
+    "trk_p7": "Last 7 days",
+    "trk_p30": "Last 30 days",
+    "trk_all": "Since going live",
+    "trk_k_hit": "Inside the 80% range",
+    "trk_k_hit_cap": "95% interval {lo}–{hi}%",
+    "trk_k_mae": "Mean error, bp",
+    "trk_k_mae_cap": "AR(1) {a} · naive {nv}",
+    "trk_k_gain": "Gain vs naive",
+    "trk_k_gain_cap": "share of the naive error removed",
+    "trk_k_time": "Issued before the print",
+    "trk_k_time_cap": "inputs stop at the as-of date",
+    "trk_cap": (
+        "One row per target day, the last run for it. Naive: the last known "
+        "deviation carried forward. Confidence comes from the spread between "
+        "naive, AR(1) and the model; it is logged from 10 December 2026."
+    ),
+    "trk_conf_title": "By confidence level",
+    "tr_conf": "confidence",
+    "tr_issued": "issued (New York)",
+    "tr_before": "before print",
+    "tr_ar1": "AR(1), bp",
+    "evo_title": "How the forecast for one turn moved",
+    "evo_pick": "Turn",
+    "evo_cap": (
+        "What the app published on each run, from about 20 settlement days "
+        "out to the day before. Dashed: the print once known. Runs before 13 "
+        "November 2026 have the path but no turn quantiles."
+    ),
+    "evo_x": "settlement days before the turn",
+    "evo_path": "path, two-stage",
+    "evo_q50": "median, turn model",
+    "evo_q90": "90% line",
+    "evo_print": "print",
+    "evo_none": "No archived path covers a turn yet.",
+    "evo_pending": "upcoming",
+    "hz_title": "Live record by horizon",
+    "hz_cap": (
+        "Every archived run scored against the print. One target day appears "
+        "at several horizons, so rows overlap and are not independent. Target "
+        "coverage 80%."
+    ),
+    "hz_h": "days ahead",
+    "hz_mae": "mean error, bp",
+    "hz_naive": "naive, bp",
+    "hz_gain": "gain vs naive",
+    "hz_cov": "in 80% range",
+    "hz_q90": "turns at or below 90% line",
+    "hz_none": "Nothing scored yet.",
+    "dl_live": "Next-day record",
+    "dl_live_conf": "Live record by confidence",
+    "dl_horizon": "Live record by horizon",
+    "dl_evolution": "Turn forecast history",
+    "dl_conf": "Confidence backtest",
+    "s6": "Can the model tell an easy day from a hard one?",
+    "s6_cap": (
+        "Spread between three forecasts of the same day (naive, AR(1), LASSO), "
+        "cut into thirds over the previous 250 days. Out of sample."
+    ),
+    "c_level": "confidence",
+    "c_mae": "mean error, bp",
+    "c_cov80": "in 80% interval",
+    "c_spread": "mean spread, bp",
+    "s6_read": (
+        "Rank correlation of spread and error: {r_all} on all days, {r_turn} on "
+        "turns, {r_24} since 2024. The level-specific interval covered {ccov}% "
+        "against {cur}%, so the interval is unchanged."
+    ),
+    "m_conf": "Confidence level",
+    "s6_intro": (
+        "Every day three forecasts of the deviation exist before the target "
+        "day: yesterday's value carried forward, AR(1) and the two-stage "
+        "LASSO. Their standard deviation is the spread. Each day is placed in "
+        "a third of the spreads of the 250 days before it: high, medium or low "
+        "confidence. The cut points roll rather than expand, because spreads "
+        "have been larger since 2024. The spread ranks errors well (Spearman "
+        "about 0.67 over all days, 0.48 since 2024); the five stage-two models "
+        "of the rival table disagree less usefully (about 0.36). On turn days "
+        "since 2024 every day falls in the low level, so there the label adds "
+        "nothing to the calendar. A level-specific interval was also tested: "
+        "narrower, but it covered less than the target and scored no better, "
+        "so the app shows the level as a warning and keeps one interval."
+    ),
+    "nav_confidence": "Confidence",
+})
+
+FR.update({
+    "tab_forecast": "Prévision",
+    "tab_track": "Suivi",
+    "tab_research": "Analyse",
+    "hero_print_label": "Prochaine publication · {date}",
+    "hero_print_cap": "{dev} pb vs médiane 60 jours · fourchette 80 % {lo}–{hi} %",
+    "hero_conf": "Confiance : {level}",
+    "conf_high": "élevée",
+    "conf_medium": "moyenne",
+    "conf_low": "faible",
+    "conf_na": "non calculée pour ce passage",
+    "hero_turn_label": "Prochaine échéance · {kind} · {date} · {days} jours",
+    "hero_turn_cap": (
+        "Ligne à 90 % : SOFR en dessous sur {cov} % des {kinds} passées à cet "
+        "horizon. Médiane {q50} pb vs haut de fourchette."
+    ),
+    "hero_ye_value": "historique seulement",
+    "hero_ye_cap": (
+        "Pas de modèle pour les fins d'année. {n} passées : médiane {med} pb, "
+        "maximum {max} pb vs haut de fourchette."
+    ),
+    "hero_rec_label": "Suivi en direct depuis le {start}",
+    "hero_rec_value": "{k}/{n} dans la fourchette",
+    "hero_rec_cap": "Cible 80 %. Intervalle à 95 % du vrai taux : {lo}–{hi} %.",
+    "hero_rec_none": "aucun jour évalué",
+    "cards_aria": "Dernière échéance et les suivantes",
+    "card_printed": "publié {v} pb",
+    "card_held": "sous la ligne à 90 % ({q} pb)",
+    "card_broke": "au-dessus de la ligne à 90 % ({q} pb)",
+    "card_noline": "pas de ligne à 90 % archivée",
+    "card_awaiting": "en attente",
+    "card_line": "ligne à 90 % {v} pb · SOFR {s} %",
+    "card_hist": "historique : médiane {v} pb",
+    "card_days": "dans {d} jours",
+    "trk_period": "Période",
+    "trk_p7": "7 derniers jours",
+    "trk_p30": "30 derniers jours",
+    "trk_all": "Depuis le lancement",
+    "trk_k_hit": "Dans la fourchette à 80 %",
+    "trk_k_hit_cap": "intervalle à 95 % {lo}–{hi} %",
+    "trk_k_mae": "Erreur moyenne, pb",
+    "trk_k_mae_cap": "AR(1) {a} · naïf {nv}",
+    "trk_k_gain": "Gain vs naïf",
+    "trk_k_gain_cap": "part de l'erreur naïve supprimée",
+    "trk_k_time": "Émise avant publication",
+    "trk_k_time_cap": "les données s'arrêtent à la date de calcul",
+    "trk_cap": (
+        "Une ligne par jour cible, le dernier passage pour ce jour. Naïf : le "
+        "dernier écart connu reconduit. La confiance vient de l'écart entre "
+        "naïf, AR(1) et le modèle ; elle est enregistrée depuis le 10 décembre "
+        "2026."
+    ),
+    "trk_conf_title": "Par niveau de confiance",
+    "tr_conf": "confiance",
+    "tr_issued": "émise (New York)",
+    "tr_before": "avant publication",
+    "tr_ar1": "AR(1), pb",
+    "evo_title": "Comment la prévision d'une échéance a évolué",
+    "evo_pick": "Échéance",
+    "evo_cap": (
+        "Ce que l'application a publié à chaque passage, d'environ 20 jours "
+        "ouvrés avant jusqu'à la veille. En pointillé : la publication une fois "
+        "connue. Les passages avant le 13 novembre 2026 ont le chemin sans les "
+        "quantiles d'échéance."
+    ),
+    "evo_x": "jours ouvrés avant l'échéance",
+    "evo_path": "chemin, deux étapes",
+    "evo_q50": "médiane, modèle d'échéance",
+    "evo_q90": "ligne à 90 %",
+    "evo_print": "publication",
+    "evo_none": "Aucun chemin archivé ne couvre encore une échéance.",
+    "evo_pending": "à venir",
+    "hz_title": "Suivi en direct par horizon",
+    "hz_cap": (
+        "Chaque passage archivé est comparé à la publication. Un même jour "
+        "cible apparaît à plusieurs horizons : les lignes se recouvrent et ne "
+        "sont pas indépendantes. Couverture cible 80 %."
+    ),
+    "hz_h": "jours d'avance",
+    "hz_mae": "erreur moyenne, pb",
+    "hz_naive": "naïf, pb",
+    "hz_gain": "gain vs naïf",
+    "hz_cov": "dans la fourchette à 80 %",
+    "hz_q90": "échéances sous la ligne à 90 %",
+    "hz_none": "Rien d'évalué pour l'instant.",
+    "dl_live": "Suivi du lendemain",
+    "dl_live_conf": "Suivi par niveau de confiance",
+    "dl_horizon": "Suivi par horizon",
+    "dl_evolution": "Historique des prévisions d'échéance",
+    "dl_conf": "Test de confiance",
+    "s6": "Le modèle sait-il distinguer un jour facile d'un jour difficile ?",
+    "s6_cap": (
+        "Écart entre trois prévisions du même jour (naïf, AR(1), LASSO), "
+        "découpé en tiers sur les 250 jours précédents. Hors échantillon."
+    ),
+    "c_level": "confiance",
+    "c_mae": "erreur moyenne, pb",
+    "c_cov80": "dans l'intervalle à 80 %",
+    "c_spread": "écart moyen, pb",
+    "s6_read": (
+        "Corrélation de rang entre écart et erreur : {r_all} sur tous les "
+        "jours, {r_turn} sur les échéances, {r_24} depuis 2024. L'intervalle "
+        "par niveau a couvert {ccov} % contre {cur} %, donc l'intervalle ne "
+        "change pas."
+    ),
+    "m_conf": "Niveau de confiance",
+    "s6_intro": (
+        "Chaque jour, trois prévisions de l'écart existent avant le jour "
+        "cible : la valeur de la veille reconduite, l'AR(1) et le LASSO en deux "
+        "étapes. Leur écart-type est la dispersion. Chaque jour est placé dans "
+        "un tiers des dispersions des 250 jours précédents : confiance élevée, "
+        "moyenne ou faible. Les seuils sont glissants et non cumulés, car les "
+        "dispersions sont plus fortes depuis 2024. La dispersion classe bien "
+        "les erreurs (Spearman d'environ 0,67 sur tous les jours, 0,48 depuis "
+        "2024) ; les cinq modèles concurrents de deuxième étape sont moins "
+        "utiles (environ 0,36). Sur les échéances depuis 2024, tous les jours "
+        "tombent au niveau faible : là, le niveau n'ajoute rien au calendrier. "
+        "Un intervalle propre à chaque niveau a aussi été testé : plus étroit, "
+        "mais sous la couverture cible et pas meilleur au score, donc "
+        "l'application affiche le niveau comme alerte et garde un seul "
+        "intervalle."
+    ),
+    "nav_confidence": "Confiance",
+})
 
 
 def _fr_typography(s: str) -> str:

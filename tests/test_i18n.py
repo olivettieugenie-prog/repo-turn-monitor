@@ -18,6 +18,9 @@ sys.path.insert(0, str(ROOT / "src"))
 # data branch serves today: an unreachable URL and no local copy.
 os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
+# The forward-path archive: none, unless a test supplies one.
+os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
+os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
 
 from i18n import LANGS, NNBSP, STRINGS, num  # noqa: E402
 

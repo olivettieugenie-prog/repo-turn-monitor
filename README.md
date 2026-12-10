@@ -31,6 +31,7 @@ Which public factors explain the daily gap between SOFR and the Fed's administer
     python src/fetch_srf.py        # Standing Repo Facility take-up, rate check
     python src/backtest_carry.py   # the cash placement rule
     python src/turn_value.py       # what the 90% line is worth over a turn
+    python src/confidence.py       # does disagreement between forecasts flag hard days?
     streamlit run app.py           # the app
 
 The app reads only the files in `data/processed`, so it starts without refitting anything.
@@ -53,7 +54,15 @@ The page switches between English and French from the control at the top right; 
 
     REPO_SKIP_FRED=1 python src/forecast_next.py
 
-`.github/workflows/daily.yml` runs it at 14:37 UTC on weekdays, with a backup run at 15:47 UTC; both sit off the busy start of the hour because GitHub delays or drops scheduled runs under load, which happened on 9 and 10 November 2026 with the cron at :30 (it also runs by hand through workflow_dispatch) and commits the log and the 20-day forward path (`data/live/forward.csv`) to the `data` branch, so main's history carries no daily commits. The app reads both files from GitHub, hourly, and falls back to local copies.
+`.github/workflows/daily.yml` is scheduled at 14:37 UTC on weekdays, with a backup at 15:47 UTC, off the busy start of the hour (it also runs by hand through workflow_dispatch). It commits the log, the 20-day forward path (`data/live/forward.csv`) and the forward-path archive (`data/live/forward_archive.csv`, below) to the `data` branch, so main's history carries no daily commits. The app reads these files from GitHub, hourly, and falls back to local copies.
+
+GitHub starts scheduled runs late. From 9 November to 10 December 2026 every scheduled run began 1 to 22 hours after its slot, median 7.5 hours, and both slots slipped together. The forecast does not depend on the start time, because its inputs stop at the as-of date, and SOFR for the target day is only published at about 8:00 a.m. ET the next business day. `desk.issued_before_print` checks every logged forecast against that publication time, and the Track record tab shows the result; on 10 December 2026, 21 of 21 target days had been forecast before their print.
+
+Each run also labels its call high, medium or low confidence (`confidence`, `spread_bp` in the log, from 10 December 2026): the standard deviation of three forecasts of the same day (naive carry-forward, AR(1), two-stage), cut at the tertiles of the last 250 walk-forward spreads. `src/confidence.py` is the backtest behind it, in the section below.
+
+### Forward-path archive
+
+`forward.csv` is replaced on every run. `src/archive.py append` adds it to `forward_archive.csv`, one row per run and horizon, and stores with each month-end and quarter-end row the calibrated turn quantiles (q50, q90, q95) the app showed that day. `python src/archive.py backfill origin/data` rebuilt the archive from the history of the data branch, where every commit kept its `forward.csv`, `forecast.csv` and `daily.csv`: 39 runs from 10 November 2026, with quantiles from 13 November (the first commits had no `daily.csv`, so those runs keep their path without quantiles rather than borrow a later table). The app scores the archive against the prints: how one turn's forecast moved run after run, and the live record by horizon against the naive carry-forward. Rows overlap across horizons, so they are not independent observations.
 
 What exists when the job runs, on settlement day D at 9:37 a.m. ET (winter) or 10:37 a.m. ET (summer):
 
@@ -68,7 +77,9 @@ What exists when the job runs, on settlement day D at 9:37 a.m. ET (winter) or 1
 
 So the forecast for D is available only on the morning of D: the model needs SOFR for D−1, which the NY Fed publishes at 8:00 a.m. on D. It is a same-day nowcast of the rate that D's trades will set, not a decision made the evening before.
 
-The same-day call now sits in a small track-record tile beside the calculator: target date, the deviation forecast with its 80% range, the implied SOFR level, the latest scored forecasts with the running hit rate, and the two-line morning note from a fixed template in `src/i18n.py` (`src/desk.py` holds the logic). The implied level is exact, not approximate: `build_dataset.py` defines the deviation as SOFR minus the top of the target range minus the trailing 60-day median of that spread, all known the day before, so SOFR = top of range + (median + deviation) / 100, which `tests/test_live.py` checks on every day of the data. The tile warns when the forecast targets a day more than one business day back, and adds the RMSE against AR(1) once 20 target days have been scored.
+The page has three tabs. Forecast leads with the answer: the next print with its 80% range and confidence level, the next turn with its 90% line (or the year-end history), and the live hit rate with its 95% Wilson interval; then cards for the last turn (scored against the 90% line the app showed the day before) and the next ones, the market strip, the forward calendar, Next turns and the calculator. Track record holds the same-day call, the morning note from a fixed template in `src/i18n.py` (`src/desk.py` holds the logic), and the full log scored every day: hit rate, mean error against AR(1) and naive, issue time against print time, and confidence level, filterable to the last 7 or 30 days. Research holds the backtests. The implied level is exact, not approximate: `build_dataset.py` defines the deviation as SOFR minus the top of the target range minus the trailing 60-day median of that spread, all known the day before, so SOFR = top of range + (median + deviation) / 100, which `tests/test_live.py` checks on every day of the data. The panel warns when the forecast targets a day more than one business day back, and adds the RMSE against AR(1) once 20 target days have been scored.
+
+The layout borrows from a classmate's public French power-price forecast (github.com/mollinjulien/prix-electricite-france): answer first, horizon cards, a separate performance tab, every issued forecast archived and scored in public, and a confidence level from model disagreement. Only the ideas were taken; that site's models are not public.
 
 Business days follow the US government securities settlement calendar in `src/market_calendar.py`. It matches every SOFR publication date since April 2018. Against pandas' `USFederalHolidayCalendar` it adds Good Friday, keeps the Friday before a Saturday New Year's Day or Veterans Day open, starts Juneteenth in 2022, and adds the 5 December 2018 closure.
 
@@ -335,6 +346,20 @@ On quarter-ends the model's line failed 2 times in 64 forecasts, never by more t
 
 This is not a P&L. Public data has no term repo quotes, so there is no rate at which the turn could actually have been locked. SOFR is a benchmark, a volume-weighted median, not a dealable rate: a desk's own level differs by collateral and counterparty.
 
+## Can the model tell an easy day from a hard one?
+
+`src/confidence.py`. Three one-day forecasts exist before every target day: the naive carry-forward, AR(1) and the two-stage LASSO. Their standard deviation (the spread) is known in advance. Each out-of-sample day from May 2021 is put in a tertile of the spreads of the 250 days before it. Rolling cut points, not expanding ones: spreads have been larger since 2024, and expanding cut points put almost every recent day in the low level.
+
+| level | days | mean absolute error, bp | inside the 80% interval |
+|---|---|---|---|
+| high | 505 | 0.58 | 90% |
+| medium | 313 | 1.11 | 81% |
+| low | 537 | 1.67 | 67% |
+
+Since 2024 the gradient holds (1.20, 1.47 and 2.14 bp; 86%, 78% and 62%). Spearman correlation of spread and absolute error: 0.67 over all days, 0.48 since 2024, both p < 0.001. The five stage-two models of the rival comparison disagree less usefully (0.36), so the cheap three-forecast spread is the one used live. On turn days since 2024 every day falls in the low level, so there the label adds nothing to the calendar flag.
+
+A level-specific interval (past errors of the same level only) was also tested. It was narrower, 2.43 against 3.79 bp, but covered 68% of outcomes against 77% for the current interval, and its interval score was no better (7.50 against 7.33). So the interval stays as it is, and the level is shown beside it as a warning.
+
 ## Extensions left out for lack of time
 
 The model forecasts the *size* of the deviation, and that is thrown away by a binary overnight decision. It should matter for the term choice, whether to lend overnight or out to a week or a month, where a few basis points compound over the term. Testing that needs term repo rates, which are not in the free sources used here.
@@ -345,7 +370,9 @@ September 2019 is in the data but not in the backtest. The model needs 500 train
 
 ## Status
 
-Done: data pipeline with no-look-ahead assertions; walk-forward two-stage LASSO with a Diebold-Mariano test against AR(1); carry backtest; 80% prediction intervals; rival specifications and permutation importance; the daily live forecast committed to the `data` branch by GitHub Actions; and the Streamlit app in English and French with the desk view, next turns, the term-versus-roll calculator and the Standing Repo Facility. The test suite runs the app through AppTest in both languages and themes.
+Done (December 2026): three-tab layout with the answer first; forward-path archive with backfill; issue time checked against print time; confidence level from model disagreement, backtested.
+
+Done earlier: data pipeline with no-look-ahead assertions; walk-forward two-stage LASSO with a Diebold-Mariano test against AR(1); carry backtest; 80% prediction intervals; rival specifications and permutation importance; the daily live forecast committed to the `data` branch by GitHub Actions; and the Streamlit app in English and French with the desk view, next turns, the term-versus-roll calculator and the Standing Repo Facility. The test suite runs the app through AppTest in both languages and themes.
 
 Next: the written report (1 to 3 pages, per the project specification).
 

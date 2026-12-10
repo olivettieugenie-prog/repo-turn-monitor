@@ -21,6 +21,13 @@ numbers) stay in Vega's default English format: st.altair_chart exposes no
 locale setting, and the only alternative is rewriting every label by
 expression. Axis titles, tooltips and in-chart labels are translated.
 
+Layout. Three tabs, after the reference forecasting sites that lead with the
+answer and keep the scoring apart: Forecast (the next print, the next turn and
+the live record in one row, turn cards, the forward calendar, the turns table
+and the term-or-roll calculator), Track record (the next-day log scored every
+day, how one turn's forecast moved run after run, and the live record by
+horizon from data/live/forward_archive.csv) and Research (the backtests).
+
 Run locally:  streamlit run app.py
 """
 from __future__ import annotations
@@ -38,6 +45,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 from design import DESIGNS, active_name  # noqa: E402
 from i18n import LANG_NAMES, LANGS, STRINGS, date_short, num  # noqa: E402
 import analogs  # noqa: E402
+import archive  # noqa: E402
 from backtest_carry import run_rule  # noqa: E402
 import dashboard  # noqa: E402
 import desk  # noqa: E402
@@ -169,6 +177,16 @@ def load_forward(url: str, local: str) -> tuple[pd.DataFrame | None, str]:
 
 FWD, FWD_SOURCE = load_forward(os.environ.get("REPO_FORWARD_URL", live_feed.FORWARD_URL),
                                os.environ.get("REPO_FORWARD_LOCAL", str(live_feed.FORWARD_LOCAL)))
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_archive(url: str, local: str) -> tuple[pd.DataFrame | None, str]:
+    return live_feed.load_archive(url, Path(local))
+
+
+ARCH, ARCH_SOURCE = load_archive(os.environ.get("REPO_ARCHIVE_URL", live_feed.ARCHIVE_URL),
+                                 os.environ.get("REPO_ARCHIVE_LOCAL", str(live_feed.ARCHIVE_LOCAL)))
+ARCH_SCORED = archive.score(ARCH, daily) if ARCH is not None else None
 SRF_RATES = pd.read_csv(ROOT / "data" / "srf_rates.csv", parse_dates=["effective_date"])
 SRF_TAKE = pd.read_csv(PROC / "srf_takeup.csv", parse_dates=["date"])
 
@@ -189,8 +207,6 @@ with head:
                                     target=desk.long_date(LIVE_ROW["target_date"], LANG), **asof)
                if LIVE_ROW is not None else T["hdr_asof_nolive"].format(**asof))
     st.caption(T["hdr_delay"])
-st.html(dashboard.navbar(LANG))
-st.html(dashboard.strip_html(TILES, LANG))
 
 # ---------------------------------------------------------------- desk row
 STATE = roll_cost.build_state(daily, LIVE_ROW, oos)
@@ -316,10 +332,110 @@ def forward_panel() -> None:
             r10=n(other[10], 3, sign=True), days=CONTEXT_DAYS, date=held))
 
 
-def track_tile() -> None:
-    """The same-day call, the latest scored forecasts and the running hit rate."""
+LEVELS = ("high", "medium", "low")
+
+
+def level_label(v) -> str:
+    return T[f"conf_{v}"] if v in LEVELS else "—"
+
+
+def hero_row() -> None:
+    """The answer first: the next print, the next turn and the live record."""
     with st.container(border=True):
-        st.subheader(T["track_title"])
+        c1, c2, c3 = st.columns(3)
+        if LIVE_ROW is not None:
+            r = LIVE_ROW
+            c1.metric(T["hero_print_label"].format(date=desk.long_date(r["target_date"], LANG)),
+                      f"{n(r['implied_sofr_pct'], 2)} %")
+            c1.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
+                                                  lo=n(r["implied_sofr_lo_pct"], 2),
+                                                  hi=n(r["implied_sofr_hi_pct"], 2)))
+            lvl = r.get("confidence")
+            c1.caption(T["hero_conf"].format(level=level_label(lvl) if lvl in LEVELS
+                                             else T["conf_na"]))
+        else:
+            c1.caption(T["desk_none"])
+        turns = roll_cost.upcoming_turns(today(), turns_until(today()))
+        if turns:
+            d0, k0 = turns[0]
+            left = roll_cost.days_until(STATE, d0)
+            label = T["hero_turn_label"].format(kind=T[f"turn_{k0}"],
+                                                date=desk.long_date(d0, LANG), days=left)
+            if k0 == "year-end":
+                hist = roll_cost.year_end_history(daily)["printed_bp"]
+                c2.metric(label, T["hero_ye_value"])
+                c2.caption(T["hero_ye_cap"].format(n=len(hist), med=n(hist.median(), 0, sign=True),
+                                                   max=n(hist.max(), 0, sign=True)))
+            else:
+                q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
+                sc = TSCORE.loc[(k0, q["horizon"])]
+                c2.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)} %")
+                c2.caption(T["hero_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0),
+                                                     kinds=T[f"turns_{k0}"],
+                                                     q50=n(q["q50"], 1, sign=True)))
+        if LIVE is not None:
+            s = LIVE.dropna(subset=["realised_bp"])
+            start = desk.long_date(LIVE["target_date"].min(), LANG)
+            if len(s):
+                k, m = int(s["hit"].sum()), len(s)
+                lo, hi = desk.wilson(k, m)
+                c3.metric(T["hero_rec_label"].format(start=start),
+                          T["hero_rec_value"].format(k=k, n=m))
+                c3.caption(T["hero_rec_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
+            else:
+                c3.metric(T["hero_rec_label"].format(start=start), T["hero_rec_none"])
+
+
+def turn_cards() -> None:
+    """The last turn that printed, scored against the 90% line the app showed
+    the day before, then the next turns with today's line."""
+    cards = []
+    past = daily[daily["month_end"] == 1].dropna(subset=["spread_hi_bp"])
+    if len(past):
+        last = past.iloc[-1]
+        kind = ("year-end" if last["year_end"] == 1 else
+                "quarter-end" if last["quarter_end"] == 1 else "month-end")
+        q90 = None
+        if ARCH_SCORED is not None:
+            a = ARCH_SCORED[(ARCH_SCORED["date"] == last["date"]) & ARCH_SCORED["q90_bp"].notna()]
+            if len(a):
+                q90 = float(a.sort_values(["h", "run_time_utc"], ascending=[True, False])
+                             .iloc[0]["q90_bp"])
+        cards.append({"date": last["date"], "kind": kind, "printed_bp": float(last["spread_hi_bp"]),
+                      "q90_bp": q90})
+    hist = roll_cost.year_end_history(daily)["printed_bp"]
+    for d, k in roll_cost.upcoming_turns(today(), turns_until(today()))[:4]:
+        left = roll_cost.days_until(STATE, d)
+        c = {"date": pd.Timestamp(d), "kind": k, "days": left}
+        if k == "year-end":
+            c["hist_bp"] = float(hist.median())
+        else:
+            q = roll_cost.turn_quantiles(COEFS, k, STATE.scarcity, STATE.base_bp, left, POLICY)
+            c.update(q90_bp=q["q90"], sofr_pct=STATE.target_hi + q["q90"] / 100)
+        cards.append(c)
+    if cards:
+        st.html(dashboard.turn_cards_html(cards, LANG))
+
+
+def with_naive(frame: pd.DataFrame) -> pd.DataFrame:
+    """The naive forecast for each logged day: the deviation on its as-of
+    date carried forward. Rows logged from December 2026 carry it already."""
+    f = frame.copy()
+    known = daily.set_index("date")["dev_bp"].clip(-25, 25)
+    from_daily = pd.to_datetime(f["as_of_date"]).map(known)
+    f["naive_bp"] = f["naive_bp"].fillna(from_daily) if "naive_bp" in f else from_daily
+    return f
+
+
+PERIODS = {"p7": 7, "p30": 30, "all": None}
+
+
+def track_panel() -> None:
+    """Today's call, then the live log scored every day with the same columns
+    as the reference sites: error against naive, hit rate with its interval,
+    issue time against print time, and the confidence level."""
+    with st.container(border=True):
+        st.subheader(T["track_title"], anchor="track")
         if LIVE_ROW is None:
             st.info(T["desk_none"])
             return
@@ -332,33 +448,14 @@ def track_tile() -> None:
         if int(row.get("range_unconfirmed", 0) or 0):
             st.warning(T["desk_unconfirmed"].format(target=target))
         st.markdown(T["track_call"].format(date=target))
-        k1, k2 = st.columns(2)
-        k1.metric(T["desk_forecast"], f"{n(row['forecast_bp'], 1, sign=True)}\u00a0{BP}")
+        k1, k2, k3 = st.columns(3)
+        k1.metric(T["desk_forecast"], f"{n(row['forecast_bp'], 1, sign=True)} {BP}")
         k1.caption(T["desk_range"].format(lo=n(row["lower_bp"], 1, sign=True),
                                           hi=n(row["upper_bp"], 1, sign=True)))
         if pd.notna(row.get("implied_sofr_pct")):
-            k2.metric(T["desk_sofr"], f"{n(row['implied_sofr_pct'], 2)}\u00a0%")
-        scored = LIVE.dropna(subset=["realised_bp"]).tail(5).iloc[::-1]
-        start = desk.long_date(LIVE["target_date"].min(), LANG)
-        if len(scored):
-            view = pd.DataFrame({
-                T["tr_target"]: date_col(scored["target_date"]),
-                T["tr_fc"]: fmt_col(scored["forecast_bp"], 1, sign=True),
-                T["tr_range"]: fmt_col(scored["lower_bp"], 1, sign=True) + " ; "
-                + fmt_col(scored["upper_bp"], 1, sign=True),
-                T["tr_real"]: fmt_col(scored["realised_bp"], 1, sign=True),
-                T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in scored["hit"]]})
-            show_table("dl_track", view, LIVE.dropna(subset=["realised_bp"]),
-                       signed=[T["tr_fc"], T["tr_real"]])
-            all_scored = LIVE.dropna(subset=["realised_bp"])
-            st.caption(T["track_hit"].format(hit=n(100 * all_scored["hit"].mean(), 0),
-                                             n=len(all_scored), start=start))
-        else:
-            st.caption(T["track_none_scored"].format(start=start))
-        tr = desk.track_record(LIVE)
-        if "hit" in tr:   # RMSE against AR(1) once 20 days are scored
-            st.caption(T["desk_track"].format(n=tr["n"], start=start, hit=n(100 * tr["hit"], 0),
-                                              rmse=n(tr["rmse"], 2), rmse_ar1=n(tr["rmse_ar1"], 2)))
+            k2.metric(T["desk_sofr"], f"{n(row['implied_sofr_pct'], 2)} %")
+        lvl = row.get("confidence")
+        k3.metric(T["tr_conf"], level_label(lvl) if lvl in LEVELS else T["conf_na"])
         with st.expander(T["track_note_title"]):
             flags = desk.flags_in_play(row, LANG)
             st.markdown(T["desk_flags"].format(flags=", ".join(flags) or T["desk_no_flags"]))
@@ -366,6 +463,153 @@ def track_tile() -> None:
             st.markdown(f"> {line1}  \n> {line2}")
             st.caption(T["desk_asof"].format(run=desk.run_time_et(row["run_time_utc"], LANG),
                                              asof=desk.long_date(row["as_of_date"], LANG)))
+
+        start = desk.long_date(LIVE["target_date"].min(), LANG)
+        all_scored = LIVE.dropna(subset=["realised_bp"])
+        if not len(all_scored):
+            st.caption(T["track_none_scored"].format(start=start))
+            return
+        st.caption(T["track_hit"].format(hit=n(100 * all_scored["hit"].mean(), 0),
+                                         n=len(all_scored), start=start))
+        tr = desk.track_record(LIVE)
+        if "hit" in tr:   # RMSE against AR(1) once 20 days are scored
+            st.caption(T["desk_track"].format(n=tr["n"], start=start, hit=n(100 * tr["hit"], 0),
+                                              rmse=n(tr["rmse"], 2), rmse_ar1=n(tr["rmse_ar1"], 2)))
+        per = st.segmented_control(T["trk_period"], list(PERIODS), default="all", required=True,
+                                   format_func=lambda k: T[f"trk_{k}"], key="trk_period")
+        s = with_naive(all_scored)
+        if PERIODS.get(per):
+            s = s[s["target_date"] > today() - pd.Timedelta(days=PERIODS[per])]
+        if not len(s):
+            st.caption(T["hz_none"])
+            return
+        s = s.assign(before=[desk.issued_before_print(r, t)
+                             for r, t in zip(s["run_time_utc"], s["target_date"])])
+        e = (s["realised_bp"] - s["forecast_bp"]).abs()
+        ea = (s["realised_bp"] - s["ar1_bp"]).abs()
+        en = (s["realised_bp"] - s["naive_bp"]).abs()
+        k, m = int(s["hit"].sum()), len(s)
+        lo, hi = desk.wilson(k, m)
+        a1, a2, a3, a4 = st.columns(4)
+        a1.metric(T["trk_k_hit"], f"{k}/{m}")
+        a1.caption(T["trk_k_hit_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
+        a2.metric(T["trk_k_mae"], n(e.mean(), 2))
+        a2.caption(T["trk_k_mae_cap"].format(a=n(ea.mean(), 2), nv=n(en.mean(), 2)))
+        gain = 1 - e.mean() / en.mean() if en.mean() > 0 else np.nan
+        a3.metric(T["trk_k_gain"], f"{n(100 * gain, 0, sign=True)} %")
+        a3.caption(T["trk_k_gain_cap"])
+        a4.metric(T["trk_k_time"], f"{int(s['before'].sum())}/{m}")
+        a4.caption(T["trk_k_time_cap"])
+
+        v = s.sort_values("target_date", ascending=False)
+        view = pd.DataFrame({
+            T["tr_target"]: date_col(v["target_date"]),
+            T["tr_issued"]: [desk.run_time_et(r, LANG).split(" ", 1)[1] for r in v["run_time_utc"]],
+            T["tr_fc"]: fmt_col(v["forecast_bp"], 1, sign=True),
+            T["tr_range"]: fmt_col(v["lower_bp"], 1, sign=True) + " ; "
+            + fmt_col(v["upper_bp"], 1, sign=True),
+            T["tr_ar1"]: fmt_col(v["ar1_bp"], 1, sign=True),
+            T["tr_real"]: fmt_col(v["realised_bp"], 1, sign=True),
+            T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in v["hit"]],
+            T["tr_conf"]: [level_label(x) for x in v.get("confidence", pd.Series(index=v.index))],
+            T["tr_before"]: [T["yes"] if b else T["no"] for b in v["before"]],
+        })
+        show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"]], height=280)
+        st.caption(T["trk_cap"])
+        if "confidence" in s and s["confidence"].isin(LEVELS).any():
+            g = s[s["confidence"].isin(LEVELS)]
+            rows = [{"level": lv, "n": int((g["confidence"] == lv).sum()),
+                     "mae_bp": float((g.loc[g["confidence"] == lv, "realised_bp"]
+                                      - g.loc[g["confidence"] == lv, "forecast_bp"]).abs().mean()),
+                     "hit": float(g.loc[g["confidence"] == lv, "hit"].mean())}
+                    for lv in LEVELS if (g["confidence"] == lv).any()]
+            raw = pd.DataFrame(rows)
+            st.markdown(f"**{T['trk_conf_title']}**")
+            show_table("dl_live_conf", pd.DataFrame({
+                T["c_level"]: raw["level"].map(level_label), T["c_n"]: raw["n"].astype(str),
+                T["c_mae"]: fmt_col(raw["mae_bp"], 2),
+                T["c_cov80"]: fmt_col(100 * raw["hit"], 0) + " %"}), raw)
+
+
+def evolution_panel() -> None:
+    """One turn's forecast, run after run, against what printed."""
+    with st.container(border=True):
+        st.subheader(T["evo_title"], anchor="evolution")
+        if ARCH_SCORED is None:
+            st.caption(T["evo_none"])
+            return
+        a = archive.latest_per_day(ARCH_SCORED)
+        a = a[a["kind"].fillna("").astype(str) != ""]
+        if a.empty:
+            st.caption(T["evo_none"])
+            return
+        turns = (a.groupby("date")
+                  .agg(kind=("kind", "first"), printed=("realised_top_bp", "first"))
+                  .reset_index().sort_values("date", ascending=False))
+        printed = turns["printed"].notna().to_numpy()
+        default = int(np.argmax(printed)) if printed.any() else 0
+        labels = [f"{desk.long_date(d, LANG)} · {T[f'turn_{k}']}"
+                  + ("" if pd.notna(p) else f" · {T['evo_pending']}")
+                  for d, k, p in zip(turns["date"], turns["kind"], turns["printed"])]
+        pick = st.selectbox(T["evo_pick"], range(len(turns)), index=default,
+                            format_func=labels.__getitem__, key="evo_turn")
+        day = turns.iloc[pick]["date"]
+        g = a[a["date"] == day].sort_values("h", ascending=False).copy()
+        g["path"] = g["base_bp"] + g["forecast_bp"]
+        g["issued"] = date_col(pd.to_datetime(g["as_of_date"]))
+        TABLES["dl_evolution"] = g[["run_time_utc", "as_of_date", "h", "date", "kind", "path",
+                                    "q50_bp", "q90_bp", "q95_bp", "realised_top_bp"]].rename(
+            columns={"path": "path_sofr_minus_top_bp"})
+        series = {"path": T["evo_path"], "q50_bp": T["evo_q50"], "q90_bp": T["evo_q90"]}
+        long = g.melt(id_vars=["h", "issued"], value_vars=list(series), var_name="s",
+                      value_name="bp").dropna()
+        long["s"] = long["s"].map(series)
+        long["bp_s"] = fmt_col(long["bp"], 1, sign=True)
+        dom = list(series.values())
+        x = alt.X("h:Q", title=T["evo_x"], scale=alt.Scale(reverse=True),
+                  axis=alt.Axis(tickMinStep=1, format="d"))
+        lines = (alt.Chart(long).mark_line(point=True, strokeWidth=1.8)
+                 .encode(x=x, y=alt.Y("bp:Q", title=T["fwd_y_top"]),
+                         color=alt.Color("s:N", title=None, legend=alt.Legend(orient="top"),
+                                         scale=alt.Scale(domain=dom, range=[BLUE, MUTED, RED])),
+                         tooltip=[alt.Tooltip("issued:N", title=T["tt_date"]),
+                                  alt.Tooltip("h:Q", title=T["tt_h"]),
+                                  alt.Tooltip("s:N", title=T["tt_series"]),
+                                  alt.Tooltip("bp_s:N", title=T["fwd_y_top"])]))
+        layers = lines
+        real = g["realised_top_bp"].dropna()
+        if len(real):
+            rd = pd.DataFrame({"y": [float(real.iloc[0])], "lab": [T["evo_print"] + " "
+                               + n(float(real.iloc[0]), 1, sign=True)]})
+            layers = layers + (alt.Chart(rd).mark_rule(strokeDash=[5, 4], color=INK, strokeWidth=1.5)
+                               .encode(y="y:Q"))
+            layers = layers + (alt.Chart(rd).mark_text(align="left", dy=-7, x=4, font=FONT,
+                                                       fontSize=11, color=INK)
+                               .encode(y="y:Q", text="lab:N"))
+        st.altair_chart(style(layers.properties(height=260)), width="stretch")
+        st.caption(T["evo_cap"])
+
+
+def horizon_panel() -> None:
+    """The archived paths scored by horizon, against the naive carry-forward."""
+    with st.container(border=True):
+        st.subheader(T["hz_title"], anchor="horizon")
+        hz = archive.by_horizon(ARCH_SCORED) if ARCH_SCORED is not None else pd.DataFrame()
+        if hz.empty:
+            st.caption(T["hz_none"])
+            return
+        view = pd.DataFrame({
+            T["hz_h"]: [str(a) if a == b else f"{a}–{b}" for a, b in zip(hz["h_lo"], hz["h_hi"])],
+            T["c_n"]: hz["n"].astype(str),
+            T["hz_mae"]: fmt_col(hz["mae_bp"], 2),
+            T["hz_naive"]: fmt_col(hz["mae_naive_bp"], 2),
+            T["hz_gain"]: fmt_col(100 * hz["gain_vs_naive"], 0, sign=True) + " %",
+            T["hz_cov"]: fmt_col(100 * hz["cover80"], 0) + " %",
+            T["hz_q90"]: [("—" if m == 0 else f"{int(round(b * m))}/{m}")
+                          for b, m in zip(hz["below_q90"].fillna(0), hz["n_turn_q90"])],
+        })
+        show_table("dl_horizon", view, hz, signed=[T["hz_gain"]])
+        st.caption(T["hz_cap"])
 
 
 def analog_table(kind: str) -> None:
@@ -562,516 +806,553 @@ def calc_panel() -> None:
         st.caption(T["calc_note_short"].format(**CALC_NOTE_ARGS))
 
 
-# The forward calendar leads; then Next turns, the calculator and the small
-# track-record tile. On a phone they stack in that order.
-forward_panel()
-col_turns, col_calc, col_track = st.columns([1.75, 1.05, 0.95])
-with col_turns:
-    turns_panel()
-with col_calc:
-    calc_panel()
-with col_track:
-    track_tile()
+# Forecast tab: the answer row and the turn cards lead, then the market strip,
+# the forward calendar, Next turns and the calculator. On a phone they stack
+# in that order.
+tab_fc, tab_tr, tab_rs = st.tabs([T["tab_forecast"], T["tab_track"], T["tab_research"]])
+with tab_fc:
+    hero_row()
+    turn_cards()
+    st.html(dashboard.strip_html(TILES, LANG))
+    forward_panel()
+    col_turns, col_calc = st.columns([1.7, 1])
+    with col_turns:
+        turns_panel()
+    with col_calc:
+        calc_panel()
+with tab_tr:
+    track_panel()
+    evolution_panel()
+    horizon_panel()
 
-# ------------------------------------------------------- calendar: turn map
-rec = oos[oos["date"].dt.year >= 2024]
-dmt = pd.read_csv(PROC / "dm_test.csv").set_index("period")
-DM_ARGS = {"p24": n(dmt.loc["2024+", "p_two_sided"], 4),
-           "pall": n(dmt.loc["all", "p_two_sided"], 2),
-           "r2all": n(dmt.loc["all", "r2_vs_ar1"], 3, sign=True)}
+with tab_rs:
+    st.html(dashboard.navbar(LANG))
+    # ------------------------------------------------------- calendar: turn map
+    rec = oos[oos["date"].dt.year >= 2024]
+    dmt = pd.read_csv(PROC / "dm_test.csv").set_index("period")
+    DM_ARGS = {"p24": n(dmt.loc["2024+", "p_two_sided"], 4),
+               "pall": n(dmt.loc["all", "p_two_sided"], 2),
+               "r2all": n(dmt.loc["all", "r2_vs_ar1"], 3, sign=True)}
 
-st.subheader(T["s2"], anchor="calendar")
-st.caption(T["cap_short_calendar"])
+    st.subheader(T["s2"], anchor="calendar")
+    st.caption(T["cap_short_calendar"])
 
-# Diverging scale centred at 0 from the design's validated colours: blue
-# below the top of the range, the neutral band colour at 0, red above.
-LIM = 25
-DIV = alt.Scale(domain=[-LIM, 0, LIM], range=[BLUE, BAND, RED], clamp=True)
-TEXT_ON = "#FFFFFF" if MODE == "light" else C["bg"]   # text on saturated tiles
-TT_TILE = [alt.Tooltip("date_s:N", title=T["tt_date"]),
-           alt.Tooltip("v_s:N", title=T["tt_value"]),
-           alt.Tooltip("mark_s:N", title=T["tt_mark"])]
-
-
-def tile_text(data, x, y) -> alt.Chart:
-    return (alt.Chart(data).mark_text(font=FONT, fontSize=10)
-            .encode(x=x, y=y, text="lab:N", tooltip=TT_TILE,
-                    color=alt.condition(f"abs(datum.v) > {LIM * 0.55}",
-                                        alt.value(TEXT_ON), alt.value(INK))))
+    # Diverging scale centred at 0 from the design's validated colours: blue
+    # below the top of the range, the neutral band colour at 0, red above.
+    LIM = 25
+    DIV = alt.Scale(domain=[-LIM, 0, LIM], range=[BLUE, BAND, RED], clamp=True)
+    TEXT_ON = "#FFFFFF" if MODE == "light" else C["bg"]   # text on saturated tiles
+    TT_TILE = [alt.Tooltip("date_s:N", title=T["tt_date"]),
+               alt.Tooltip("v_s:N", title=T["tt_value"]),
+               alt.Tooltip("mark_s:N", title=T["tt_mark"])]
 
 
-TURN_MARK = {"year-end": "Y", "quarter-end": "Q", "month-end": "M"}
-hm = daily[daily["month_end"] == 1].copy()
-hm["year"] = hm["date"].dt.year.astype(str)
-hm["mon"] = hm["date"].dt.month.map(lambda m: T["months"][m - 1])
-hm["kind"] = np.where(hm["year_end"] == 1, "year-end",
-                      np.where(hm["quarter_end"] == 1, "quarter-end", "month-end"))
-hm["mark"] = np.where(hm["kind"] == "month-end", "", hm["kind"].map(TURN_MARK))
-hm["mark_s"] = hm["kind"].map(lambda k: T[f"turn_{k}"])
-hm["v"] = hm["spread_hi_bp"]
-hm["v_s"] = fmt_col(hm["v"], 0, sign=True)
-hm["lab"] = hm["v_s"] + np.where(hm["mark"] != "", " " + hm["mark"], "")
-hm["date_s"] = date_col(hm["date"])
-mx = alt.X("mon:O", sort=T["months"], title=None, axis=alt.Axis(labelAngle=0, orient="top"))
-my = alt.Y("year:O", title=None)
-turn_map = (alt.Chart(hm).mark_rect(cornerRadius=3, stroke=C["bg"], strokeWidth=1.5)
-            .encode(x=mx, y=my, tooltip=TT_TILE,
-                    color=alt.Color("v:Q", scale=DIV,
-                                    legend=alt.Legend(title=BP, orient="bottom",
-                                                      gradientLength=140, direction="horizontal"))))
+    def tile_text(data, x, y) -> alt.Chart:
+        return (alt.Chart(data).mark_text(font=FONT, fontSize=10)
+                .encode(x=x, y=y, text="lab:N", tooltip=TT_TILE,
+                        color=alt.condition(f"abs(datum.v) > {LIM * 0.55}",
+                                            alt.value(TEXT_ON), alt.value(INK))))
 
-# The forward calendar at the top of the page replaces the old 40-day strip.
-st.altair_chart(style((turn_map + tile_text(hm, mx, my))
-                      .properties(height=30 * hm["year"].nunique() + 120, title=T["ch_turnmap"])),
-                width="stretch")
 
-# Month-end premium by year and annual ON RRP usage, compact.
-dd = daily.dropna(subset=["dev_bp"]).copy()
-dd["dev_c"] = dd["dev_bp"].clip(-25, 25)
-prem = (dd.groupby("year")
-        .apply(lambda g: g.loc[g.month_end == 1, "dev_c"].mean()
-               - g.loc[g.month_end == 0, "dev_c"].mean(), include_groups=False)
-        .rename("premium_bp").reset_index())
-rrp = dd.groupby("year")["rrp_bn_t"].mean().rename("rrp_bn").reset_index()
-prem["premium_s"] = fmt_col(prem["premium_bp"], 2)
-prem["label_s"] = fmt_col(prem["premium_bp"], 1)
-rrp["rrp_s"] = fmt_col(rrp["rrp_bn"], 0)
-left, right = st.columns(2)
-bars = (alt.Chart(prem).mark_bar(color=BLUE, cornerRadiusTopLeft=3,
-                                 cornerRadiusTopRight=3, size=20)
-        .encode(x=alt.X("year:O", title=None),
-                y=alt.Y("premium_bp:Q", title=T["ax_bp"]),
-                tooltip=[alt.Tooltip("year:O", title=T["tt_year"]),
-                         alt.Tooltip("premium_s:N", title=T["tt_premium"])]))
-labels = (alt.Chart(prem).mark_text(dy=-7, font=FONT, fontSize=10, color=INK)
-          .encode(x="year:O", y="premium_bp:Q", text="label_s:N"))
-left.altair_chart(style((bars + labels).properties(height=220, title=T["ch_premium"])),
-                  width="stretch")
-ubars = (alt.Chart(rrp).mark_bar(color=ORANGE, cornerRadiusTopLeft=3,
-                                 cornerRadiusTopRight=3, size=20)
-         .encode(x=alt.X("year:O", title=None),
-                 y=alt.Y("rrp_bn:Q", title=T["ax_rrp"]),
-                 tooltip=[alt.Tooltip("year:O", title=T["tt_year"]),
-                          alt.Tooltip("rrp_s:N", title=T["tt_rrp"])]))
-right.altair_chart(style(ubars.properties(height=220, title=T["ch_rrp"])), width="stretch")
+    TURN_MARK = {"year-end": "Y", "quarter-end": "Q", "month-end": "M"}
+    hm = daily[daily["month_end"] == 1].copy()
+    hm["year"] = hm["date"].dt.year.astype(str)
+    hm["mon"] = hm["date"].dt.month.map(lambda m: T["months"][m - 1])
+    hm["kind"] = np.where(hm["year_end"] == 1, "year-end",
+                          np.where(hm["quarter_end"] == 1, "quarter-end", "month-end"))
+    hm["mark"] = np.where(hm["kind"] == "month-end", "", hm["kind"].map(TURN_MARK))
+    hm["mark_s"] = hm["kind"].map(lambda k: T[f"turn_{k}"])
+    hm["v"] = hm["spread_hi_bp"]
+    hm["v_s"] = fmt_col(hm["v"], 0, sign=True)
+    hm["lab"] = hm["v_s"] + np.where(hm["mark"] != "", " " + hm["mark"], "")
+    hm["date_s"] = date_col(hm["date"])
+    mx = alt.X("mon:O", sort=T["months"], title=None, axis=alt.Axis(labelAngle=0, orient="top"))
+    my = alt.Y("year:O", title=None)
+    turn_map = (alt.Chart(hm).mark_rect(cornerRadius=3, stroke=C["bg"], strokeWidth=1.5)
+                .encode(x=mx, y=my, tooltip=TT_TILE,
+                        color=alt.Color("v:Q", scale=DIV,
+                                        legend=alt.Legend(title=BP, orient="bottom",
+                                                          gradientLength=140, direction="horizontal"))))
 
-st.divider()
+    # The forward calendar at the top of the page replaces the old 40-day strip.
+    st.altair_chart(style((turn_map + tile_text(hm, mx, my))
+                          .properties(height=30 * hm["year"].nunique() + 120, title=T["ch_turnmap"])),
+                    width="stretch")
 
-# ------------------------------------------------------------- the corridor
-st.subheader(T["s1"], anchor="corridor")
-st.caption(T["cap_short_corridor"])
-lo, hi = daily["date"].min().to_pydatetime(), daily["date"].max().to_pydatetime()
-# A fixed key keeps the chosen range when the language, and so the label,
-# changes.
-start, end = st.slider(T["date_range"], min_value=lo, max_value=hi, value=(lo, hi),
-                       format=T["slider_format"], key="range")
-d = daily[(daily["date"] >= start) & (daily["date"] <= end)]
-
-# Four small multiples on one explicit date domain and one y-axis gutter, so
-# the panels line up by date in each row.
-X_DATE = alt.X("date:T", title=None,
-               scale=alt.Scale(domain=[pd.Timestamp(start).isoformat(),
-                                       pd.Timestamp(end).isoformat()]))
-Y_GUTTER = 48
-GUTTER = alt.Axis(minExtent=Y_GUTTER, maxExtent=Y_GUTTER)
-
-band = (alt.Chart(d).mark_area(opacity=0.55, color=BAND)
-        .encode(x=X_DATE,
-                y=alt.Y("target_lo:Q", title=T["ax_percent"], scale=alt.Scale(zero=False),
-                        axis=GUTTER),
-                y2="target_hi:Q"))
-# Standing Repo Facility rate from data/srf_rates.csv, one row per FOMC
-# implementation note since the facility opened on 29 July 2021.
-d = pd.merge_asof(d.sort_values("date"),
-                  SRF_RATES[["effective_date", "srf_rate_pct"]].rename(
-                      columns={"effective_date": "date"}).sort_values("date"),
-                  on="date", direction="backward")
-rates = d.melt(id_vars="date", value_vars=["sofr", "award_pct", "srf_rate_pct"],
-               var_name="series", value_name="pct").dropna()
-SERIES = [T["series_sofr"], T["series_award"], T["series_srf"]]
-rates["series"] = rates["series"].map(dict(zip(["sofr", "award_pct", "srf_rate_pct"], SERIES)))
-# Tooltip values are formatted here rather than by Vega, so they follow the
-# language.
-rates["date_s"] = date_col(rates["date"])
-rates["pct_s"] = fmt_col(rates["pct"], 2)
-lines = (alt.Chart(rates).mark_line(strokeWidth=1.6)
-         .encode(x=X_DATE,
-                 y=alt.Y("pct:Q", title=T["ax_percent"], scale=alt.Scale(zero=False)),
-                 color=alt.Color("series:N", title=None,
-                                 scale=alt.Scale(domain=SERIES, range=[BLUE, ORANGE, MUTED]),
-                                 legend=alt.Legend(orient="top")),
-                 strokeDash=alt.StrokeDash("series:N", legend=None,
-                                           scale=alt.Scale(domain=SERIES,
-                                                           range=[[1, 0], [1, 0], [5, 3]])),
-                 tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
-                          alt.Tooltip("series:N", title=T["tt_series"]),
-                          alt.Tooltip("pct_s:N", title=T["tt_percent"])]))
-# 17 September 2019 reaches 325 bp against a normal range of about -10 to +30,
-# so the position axis is clipped and the spike is labelled rather than dropped.
-inside = d.dropna(subset=["carry_bp"]).copy()
-inside["date_s"] = date_col(inside["date"])
-inside["carry_s"] = fmt_col(inside["carry_bp"], 1)
-CLIP_HI = 70
-pos = (alt.Chart(inside).mark_line(strokeWidth=1.6, color=BLUE, clip=True)
-       .encode(x=X_DATE,
-               y=alt.Y("carry_bp:Q", title=T["ax_position"].format(clip=CLIP_HI),
-                       scale=alt.Scale(domain=[-15, CLIP_HI]), axis=GUTTER),
-               tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
-                        alt.Tooltip("carry_s:N", title=T["tt_carry"])]))
-if len(inside):
-    top = inside.loc[[inside["carry_bp"].idxmax()]].copy()
-    top["lab"] = fmt_col(top["carry_bp"], 0) + " " + BP
-    top["y"] = CLIP_HI - 7
-    pos = pos + (alt.Chart(top).mark_text(align="left", dx=6, font=FONT, fontSize=10, color=RED)
-                 .encode(x="date:T", y=alt.Y("y:Q"), text="lab:N"))
-floor = (alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1)
-         .encode(y="y:Q"))
-
-usage = d.dropna(subset=["rrp_bn_t"]).copy()
-usage["date_s"] = date_col(usage["date"])
-usage["rrp_s"] = fmt_col(usage["rrp_bn_t"], 0)
-rrp_daily = (alt.Chart(usage).mark_area(color=ORANGE, opacity=0.75)
-             .encode(x=X_DATE, y=alt.Y("rrp_bn_t:Q", title=T["ax_srf"], axis=GUTTER),
-                     tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
+    # Month-end premium by year and annual ON RRP usage, compact.
+    dd = daily.dropna(subset=["dev_bp"]).copy()
+    dd["dev_c"] = dd["dev_bp"].clip(-25, 25)
+    prem = (dd.groupby("year")
+            .apply(lambda g: g.loc[g.month_end == 1, "dev_c"].mean()
+                   - g.loc[g.month_end == 0, "dev_c"].mean(), include_groups=False)
+            .rename("premium_bp").reset_index())
+    rrp = dd.groupby("year")["rrp_bn_t"].mean().rename("rrp_bn").reset_index()
+    prem["premium_s"] = fmt_col(prem["premium_bp"], 2)
+    prem["label_s"] = fmt_col(prem["premium_bp"], 1)
+    rrp["rrp_s"] = fmt_col(rrp["rrp_bn"], 0)
+    left, right = st.columns(2)
+    bars = (alt.Chart(prem).mark_bar(color=BLUE, cornerRadiusTopLeft=3,
+                                     cornerRadiusTopRight=3, size=20)
+            .encode(x=alt.X("year:O", title=None),
+                    y=alt.Y("premium_bp:Q", title=T["ax_bp"]),
+                    tooltip=[alt.Tooltip("year:O", title=T["tt_year"]),
+                             alt.Tooltip("premium_s:N", title=T["tt_premium"])]))
+    labels = (alt.Chart(prem).mark_text(dy=-7, font=FONT, fontSize=10, color=INK)
+              .encode(x="year:O", y="premium_bp:Q", text="label_s:N"))
+    left.altair_chart(style((bars + labels).properties(height=220, title=T["ch_premium"])),
+                      width="stretch")
+    ubars = (alt.Chart(rrp).mark_bar(color=ORANGE, cornerRadiusTopLeft=3,
+                                     cornerRadiusTopRight=3, size=20)
+             .encode(x=alt.X("year:O", title=None),
+                     y=alt.Y("rrp_bn:Q", title=T["ax_rrp"]),
+                     tooltip=[alt.Tooltip("year:O", title=T["tt_year"]),
                               alt.Tooltip("rrp_s:N", title=T["tt_rrp"])]))
-srf = SRF_TAKE[(SRF_TAKE["date"] >= start) & (SRF_TAKE["date"] <= end)].copy()
-srf["date_s"] = date_col(srf["date"])
-srf["srf_s"] = fmt_col(srf["srf_bn"], 1)
-take = (alt.Chart(srf).mark_bar(color=RED, width=2)
-        .encode(x=X_DATE, y=alt.Y("srf_bn:Q", title=T["ax_srf"], axis=GUTTER),
-                tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
-                         alt.Tooltip("srf_s:N", title=T["tt_srf"])]))
+    right.altair_chart(style(ubars.properties(height=220, title=T["ch_rrp"])), width="stretch")
 
-g1, g2 = st.columns(2)
-g1.altair_chart(style((band + lines).properties(height=260, title=T["ch_band"])), width="stretch")
-g2.altair_chart(style((pos + floor).properties(height=260, title=T["ch_position"])),
-                width="stretch")
-g3, g4 = st.columns(2)
-g3.altair_chart(style(rrp_daily.properties(height=220, title=T["ch_rrp_daily"])), width="stretch")
-g4.altair_chart(style(take.properties(height=220, title=T["ch_srf"])), width="stretch")
+    st.divider()
 
-st.divider()
+    # ------------------------------------------------------------- the corridor
+    st.subheader(T["s1"], anchor="corridor")
+    st.caption(T["cap_short_corridor"])
+    lo, hi = daily["date"].min().to_pydatetime(), daily["date"].max().to_pydatetime()
+    # A fixed key keeps the chosen range when the language, and so the label,
+    # changes.
+    start, end = st.slider(T["date_range"], min_value=lo, max_value=hi, value=(lo, hi),
+                           format=T["slider_format"], key="range")
+    d = daily[(daily["date"] >= start) & (daily["date"] <= end)]
 
-# -------------------------------------------------------------- the model
-st.subheader(T["s3"], anchor="model")
-st.caption(T["cap_short_model"])
-k1, k2 = st.columns(2)
-k1.metric(T["tile_days"], n(len(daily)),
-          help=T["tile_days_help"].format(last=date_short(daily["date"].max(), LANG)))
-k2.metric(T["tile_skill"], n(r2(rec["y"], rec["two_stage"], rec["ar1"]), 3, sign=True),
-          help=T["tile_skill_help"].format(**DM_ARGS))
+    # Four small multiples on one explicit date domain and one y-axis gutter, so
+    # the panels line up by date in each row.
+    X_DATE = alt.X("date:T", title=None,
+                   scale=alt.Scale(domain=[pd.Timestamp(start).isoformat(),
+                                           pd.Timestamp(end).isoformat()]))
+    Y_GUTTER = 48
+    GUTTER = alt.Axis(minExtent=Y_GUTTER, maxExtent=Y_GUTTER)
 
+    band = (alt.Chart(d).mark_area(opacity=0.55, color=BAND)
+            .encode(x=X_DATE,
+                    y=alt.Y("target_lo:Q", title=T["ax_percent"], scale=alt.Scale(zero=False),
+                            axis=GUTTER),
+                    y2="target_hi:Q"))
+    # Standing Repo Facility rate from data/srf_rates.csv, one row per FOMC
+    # implementation note since the facility opened on 29 July 2021.
+    d = pd.merge_asof(d.sort_values("date"),
+                      SRF_RATES[["effective_date", "srf_rate_pct"]].rename(
+                          columns={"effective_date": "date"}).sort_values("date"),
+                      on="date", direction="backward")
+    rates = d.melt(id_vars="date", value_vars=["sofr", "award_pct", "srf_rate_pct"],
+                   var_name="series", value_name="pct").dropna()
+    SERIES = [T["series_sofr"], T["series_award"], T["series_srf"]]
+    rates["series"] = rates["series"].map(dict(zip(["sofr", "award_pct", "srf_rate_pct"], SERIES)))
+    # Tooltip values are formatted here rather than by Vega, so they follow the
+    # language.
+    rates["date_s"] = date_col(rates["date"])
+    rates["pct_s"] = fmt_col(rates["pct"], 2)
+    lines = (alt.Chart(rates).mark_line(strokeWidth=1.6)
+             .encode(x=X_DATE,
+                     y=alt.Y("pct:Q", title=T["ax_percent"], scale=alt.Scale(zero=False)),
+                     color=alt.Color("series:N", title=None,
+                                     scale=alt.Scale(domain=SERIES, range=[BLUE, ORANGE, MUTED]),
+                                     legend=alt.Legend(orient="top")),
+                     strokeDash=alt.StrokeDash("series:N", legend=None,
+                                               scale=alt.Scale(domain=SERIES,
+                                                               range=[[1, 0], [1, 0], [5, 3]])),
+                     tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
+                              alt.Tooltip("series:N", title=T["tt_series"]),
+                              alt.Tooltip("pct_s:N", title=T["tt_percent"])]))
+    # 17 September 2019 reaches 325 bp against a normal range of about -10 to +30,
+    # so the position axis is clipped and the spike is labelled rather than dropped.
+    inside = d.dropna(subset=["carry_bp"]).copy()
+    inside["date_s"] = date_col(inside["date"])
+    inside["carry_s"] = fmt_col(inside["carry_bp"], 1)
+    CLIP_HI = 70
+    pos = (alt.Chart(inside).mark_line(strokeWidth=1.6, color=BLUE, clip=True)
+           .encode(x=X_DATE,
+                   y=alt.Y("carry_bp:Q", title=T["ax_position"].format(clip=CLIP_HI),
+                           scale=alt.Scale(domain=[-15, CLIP_HI]), axis=GUTTER),
+                   tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
+                            alt.Tooltip("carry_s:N", title=T["tt_carry"])]))
+    if len(inside):
+        top = inside.loc[[inside["carry_bp"].idxmax()]].copy()
+        top["lab"] = fmt_col(top["carry_bp"], 0) + " " + BP
+        top["y"] = CLIP_HI - 7
+        pos = pos + (alt.Chart(top).mark_text(align="left", dx=6, font=FONT, fontSize=10, color=RED)
+                     .encode(x="date:T", y=alt.Y("y:Q"), text="lab:N"))
+    floor = (alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1)
+             .encode(y="y:Q"))
 
-def pval(p) -> str:
-    return T["p_undefined"] if pd.isna(p) else n(p, 4)
+    usage = d.dropna(subset=["rrp_bn_t"]).copy()
+    usage["date_s"] = date_col(usage["date"])
+    usage["rrp_s"] = fmt_col(usage["rrp_bn_t"], 0)
+    rrp_daily = (alt.Chart(usage).mark_area(color=ORANGE, opacity=0.75)
+                 .encode(x=X_DATE, y=alt.Y("rrp_bn_t:Q", title=T["ax_srf"], axis=GUTTER),
+                         tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
+                                  alt.Tooltip("rrp_s:N", title=T["tt_rrp"])]))
+    srf = SRF_TAKE[(SRF_TAKE["date"] >= start) & (SRF_TAKE["date"] <= end)].copy()
+    srf["date_s"] = date_col(srf["date"])
+    srf["srf_s"] = fmt_col(srf["srf_bn"], 1)
+    take = (alt.Chart(srf).mark_bar(color=RED, width=2)
+            .encode(x=X_DATE, y=alt.Y("srf_bn:Q", title=T["ax_srf"], axis=GUTTER),
+                    tooltip=[alt.Tooltip("date_s:N", title=T["tt_date"]),
+                             alt.Tooltip("srf_s:N", title=T["tt_srf"])]))
 
+    g1, g2 = st.columns(2)
+    g1.altair_chart(style((band + lines).properties(height=260, title=T["ch_band"])), width="stretch")
+    g2.altair_chart(style((pos + floor).properties(height=260, title=T["ch_position"])),
+                    width="stretch")
+    g3, g4 = st.columns(2)
+    g3.altair_chart(style(rrp_daily.properties(height=220, title=T["ch_rrp_daily"])), width="stretch")
+    g4.altair_chart(style(take.properties(height=220, title=T["ch_srf"])), width="stretch")
 
-# Every comparison table has the naive benchmark (yesterday's value carried
-# forward, src/dm_test.py) as its first row.
-dm = pd.read_csv(PROC / "dm_test.csv")
-dmn = pd.read_csv(PROC / "dm_test_naive.csv")
-PERIOD = {"all": T["g_all"], "turn days": T["g_turn_days"], "other days": T["g_other"]}
-mn = dmn[(dmn["forecaster"] == "model") & (dmn["benchmark"] == "naive")].set_index("group")
-periods = ["all", "2024+"] + [p_ for p_ in dm["period"] if p_.isdigit()]
-rmse_raw = pd.DataFrame({
-    "forecaster": ["naive", "AR(1)", "two-stage LASSO"],
-    **{p_: [mn.at[p_, "rmse_benchmark_bp"], dm.set_index("period").at[p_, "rmse_ar1_bp"],
-            dm.set_index("period").at[p_, "rmse_model_bp"]] for p_ in periods}})
-r2_view = pd.DataFrame({T["c_forecaster"]: [T["naive_label"], T["rule_ar1"], T["rule_lasso"]],
-                        **{PERIOD.get(p_, p_): fmt_col(rmse_raw[p_], 2) for p_ in periods}})
-# Diebold-Mariano: the model against each benchmark, naive first.
-dm_long = pd.concat([
-    mn.reset_index().rename(columns={"group": "period", "r2_vs_benchmark": "r2"})
-      .assign(benchmark="naive"),
-    dm.rename(columns={"r2_vs_ar1": "r2"}).assign(benchmark="AR(1)"),
-], ignore_index=True)[["benchmark", "period", "n", "r2", "hln_stat", "p_two_sided"]]
-dm_view = pd.DataFrame({
-    T["c_benchmark"]: dm_long["benchmark"].map({"naive": T["naive_label"], "AR(1)": T["rule_ar1"]}),
-    T["c_period"]: dm_long["period"].map(lambda x: PERIOD.get(x, x)),
-    T["c_n"]: dm_long["n"].astype(str),
-    T["c_r2_bench"]: fmt_col(dm_long["r2"], 3, sign=True),
-    T["c_hln"]: [T["p_undefined"] if pd.isna(v) else n(v, 2, sign=True) for v in dm_long["hln_stat"]],
-    T["c_p"]: [pval(v) for v in dm_long["p_two_sided"]]})
-cov_raw = pd.read_csv(PROC / "interval_coverage.csv")
-GROUP = {"all": T["g_all"], "month-end": T["g_me"], "other days": T["g_other"],
-         "quarter-end": T["g_qe"], "month-end, 2024+": T["g_me24"],
-         "other days, 2024+": T["g_other24"]}
-cov_view = pd.DataFrame({T["c_group"]: cov_raw["group"].map(lambda g: GROUP.get(g, g)),
-                         T["c_n"]: cov_raw["n"].astype(str),
-                         T["c_cover"]: fmt_col(100 * cov_raw["coverage"], 1) + " %",
-                         T["c_below"]: fmt_col(100 * cov_raw["below"], 1) + " %",
-                         T["c_above"]: fmt_col(100 * cov_raw["above"], 1) + " %",
-                         T["c_width"]: fmt_col(cov_raw["mean_width_bp"], 2)})
-hz = pd.read_csv(PROC / "turn_quantile_horizons.csv")
-hz = hz[hz["type"].isin(["month-end", "quarter-end"]) & hz["version"].isin(["raw", "calibrated"])]
-# The naive range (src/turn_quantiles.py) leads each type and horizon.
-nr = pd.read_csv(PROC / "turn_naive_ranges.csv")
-nr = nr[(nr["method"] == "naive range") & nr["type"].isin(["month-end", "quarter-end"])]
-nr = nr.rename(columns={"at_or_below_q50": "cover_q50", "at_or_below_q90": "cover_q90",
-                        "at_or_below_q95": "cover_q95"}).assign(version="naive")
-hz = pd.concat([nr[["type", "horizon", "version", "n", "cover_q50", "cover_q90", "cover_q95",
-                    "pinball_q90"]], hz], ignore_index=True)
-hz["order"] = hz["version"].map({"naive": 0, "raw": 1, "calibrated": 2})
-hz = hz.sort_values(["type", "horizon", "order"]).drop(columns="order").reset_index(drop=True)
-hz_view = pd.DataFrame({
-    T["c_type"]: hz["type"].map(lambda k: T[f"turn_{k}"]),
-    T["c_h"]: hz["horizon"].astype(str),
-    T["c_version"]: hz["version"].map({"naive": T["naive_label"], "raw": T["v_raw"],
-                                       "calibrated": T["v_cal"]}),
-    T["c_n"]: hz["n"].astype(str),
-    T["c_cov3"]: ["/".join(n(100 * r[c], 0) for c in ("cover_q50", "cover_q90", "cover_q95"))
-                  for _, r in hz.iterrows()],
-    T["c_pin90"]: fmt_col(hz["pinball_q90"], 2)})
+    st.divider()
 
-t1, t2 = st.columns(2)
-with t1:
-    st.markdown(f"**{T['tb_rmse']}**")
-    show_table("dl_r2", r2_view, rmse_raw)
-with t2:
-    st.markdown(f"**{T['tb_dm']}**")
-    # Only R² is coloured: a negative DM statistic means the model wins, so a
-    # red/blue sign colour would read backwards there.
-    show_table("dl_dm", dm_view, dm_long, signed=[T["c_r2_bench"]], height=320)
-t3, t4 = st.columns(2)
-with t3:
-    st.markdown(f"**{T['tb_cov']}**")
-    show_table("dl_cov", cov_view, cov_raw)
-with t4:
-    st.markdown(f"**{T['tb_turns']}**")
-    show_table("dl_turnscores", hz_view, hz, height=260)
-
-# R² by year as bars, and the forecast with its 80% interval.
-o = oos.copy()
-o["year"] = o["date"].dt.year
-sk = (o.groupby("year")
-      .apply(lambda g: r2(g["y"], g["two_stage"], g["ar1"]), include_groups=False)
-      .rename("r2").reset_index())
-sk["sign"] = np.where(sk["r2"] >= 0, "adds", "hurts")   # internal, not shown
-sk["r2_s"] = fmt_col(sk["r2"], 3, sign=True)
-sk["label_s"] = fmt_col(sk["r2"], 2, sign=True)
-dv = (alt.Chart(sk).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3,
-                             cornerRadiusBottomLeft=3, cornerRadiusBottomRight=3, size=20)
-      .encode(x=alt.X("year:O", title=None),
-              y=alt.Y("r2:Q", title=T["ax_r2"]),
-              color=alt.Color("sign:N", title=None,
-                              scale=alt.Scale(domain=["adds", "hurts"], range=[BLUE, RED]),
-                              legend=None),
-              tooltip=[alt.Tooltip("year:O", title=T["tt_year"]),
-                       alt.Tooltip("r2_s:N", title=T["tt_r2"])]))
-zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
+    # -------------------------------------------------------------- the model
+    st.subheader(T["s3"], anchor="model")
+    st.caption(T["cap_short_model"])
+    k1, k2 = st.columns(2)
+    k1.metric(T["tile_days"], n(len(daily)),
+              help=T["tile_days_help"].format(last=date_short(daily["date"].max(), LANG)))
+    k2.metric(T["tile_skill"], n(r2(rec["y"], rec["two_stage"], rec["ar1"]), 3, sign=True),
+              help=T["tile_skill_help"].format(**DM_ARGS))
 
 
-# dy is a mark property, not an encoding channel, so the label sits above a
-# positive bar and below a negative one via two layers rather than a condition.
-def dlabel(frame: pd.DataFrame, dy: int) -> alt.Chart:
-    return (alt.Chart(frame).mark_text(dy=dy, font=FONT, fontSize=10, color=INK)
-            .encode(x="year:O", y="r2:Q", text="label_s:N"))
+    def pval(p) -> str:
+        return T["p_undefined"] if pd.isna(p) else n(p, 4)
 
 
-dlab = dlabel(sk[sk["r2"] >= 0], -7) + dlabel(sk[sk["r2"] < 0], 12)
-fan = o.dropna(subset=["lo80"]).tail(250).copy()
-fan["inside"] = np.where((fan["y"] >= fan["lo80"]) & (fan["y"] <= fan["hi80"]),
-                         T["fan_inside"], T["fan_outside"])
-fan["date_s"] = date_col(fan["date"])
-fan["y_s"] = fmt_col(fan["y"], 1)
-fan["f_s"] = fmt_col(fan["two_stage"], 1)
-fan["band_s"] = fmt_col(fan["lo80"], 1) + " ; " + fmt_col(fan["hi80"], 1)
-fan_tt = [alt.Tooltip("date_s:N", title=T["tt_date"]),
-          alt.Tooltip("y_s:N", title=T["tt_outcome"]),
-          alt.Tooltip("f_s:N", title=T["tt_forecast"]),
-          alt.Tooltip("band_s:N", title=T["tt_band"])]
-fx = alt.X("date:T", title=None)
-fband = (alt.Chart(fan).mark_area(opacity=0.7, color=BAND)
-         .encode(x=fx, y=alt.Y("lo80:Q", title=T["ax_dev"]), y2="hi80:Q"))
-fline = (alt.Chart(fan).mark_line(strokeWidth=1.4, color=BLUE)
-         .encode(x=fx, y="two_stage:Q", tooltip=fan_tt))
-fdots = (alt.Chart(fan).mark_point(filled=True, size=14)
-         .encode(x=fx, y="y:Q",
-                 color=alt.Color("inside:N", title=None,
-                                 scale=alt.Scale(domain=[T["fan_inside"], T["fan_outside"]],
-                                                 range=[MUTED, RED]),
-                                 legend=alt.Legend(orient="top")),
-                 tooltip=fan_tt))
-c1, c2 = st.columns(2)
-c1.altair_chart(style((dv + zero + dlab).properties(height=240, title=T["ch_r2"])),
-                width="stretch")
-c2.altair_chart(style((fband + fline + fdots).properties(height=240, title=T["ch_fan"])),
-                width="stretch")
+    # Every comparison table has the naive benchmark (yesterday's value carried
+    # forward, src/dm_test.py) as its first row.
+    dm = pd.read_csv(PROC / "dm_test.csv")
+    dmn = pd.read_csv(PROC / "dm_test_naive.csv")
+    PERIOD = {"all": T["g_all"], "turn days": T["g_turn_days"], "other days": T["g_other"]}
+    mn = dmn[(dmn["forecaster"] == "model") & (dmn["benchmark"] == "naive")].set_index("group")
+    periods = ["all", "2024+"] + [p_ for p_ in dm["period"] if p_.isdigit()]
+    rmse_raw = pd.DataFrame({
+        "forecaster": ["naive", "AR(1)", "two-stage LASSO"],
+        **{p_: [mn.at[p_, "rmse_benchmark_bp"], dm.set_index("period").at[p_, "rmse_ar1_bp"],
+                dm.set_index("period").at[p_, "rmse_model_bp"]] for p_ in periods}})
+    r2_view = pd.DataFrame({T["c_forecaster"]: [T["naive_label"], T["rule_ar1"], T["rule_lasso"]],
+                            **{PERIOD.get(p_, p_): fmt_col(rmse_raw[p_], 2) for p_ in periods}})
+    # Diebold-Mariano: the model against each benchmark, naive first.
+    dm_long = pd.concat([
+        mn.reset_index().rename(columns={"group": "period", "r2_vs_benchmark": "r2"})
+          .assign(benchmark="naive"),
+        dm.rename(columns={"r2_vs_ar1": "r2"}).assign(benchmark="AR(1)"),
+    ], ignore_index=True)[["benchmark", "period", "n", "r2", "hln_stat", "p_two_sided"]]
+    dm_view = pd.DataFrame({
+        T["c_benchmark"]: dm_long["benchmark"].map({"naive": T["naive_label"], "AR(1)": T["rule_ar1"]}),
+        T["c_period"]: dm_long["period"].map(lambda x: PERIOD.get(x, x)),
+        T["c_n"]: dm_long["n"].astype(str),
+        T["c_r2_bench"]: fmt_col(dm_long["r2"], 3, sign=True),
+        T["c_hln"]: [T["p_undefined"] if pd.isna(v) else n(v, 2, sign=True) for v in dm_long["hln_stat"]],
+        T["c_p"]: [pval(v) for v in dm_long["p_two_sided"]]})
+    cov_raw = pd.read_csv(PROC / "interval_coverage.csv")
+    GROUP = {"all": T["g_all"], "month-end": T["g_me"], "other days": T["g_other"],
+             "quarter-end": T["g_qe"], "month-end, 2024+": T["g_me24"],
+             "other days, 2024+": T["g_other24"]}
+    cov_view = pd.DataFrame({T["c_group"]: cov_raw["group"].map(lambda g: GROUP.get(g, g)),
+                             T["c_n"]: cov_raw["n"].astype(str),
+                             T["c_cover"]: fmt_col(100 * cov_raw["coverage"], 1) + " %",
+                             T["c_below"]: fmt_col(100 * cov_raw["below"], 1) + " %",
+                             T["c_above"]: fmt_col(100 * cov_raw["above"], 1) + " %",
+                             T["c_width"]: fmt_col(cov_raw["mean_width_bp"], 2)})
+    hz = pd.read_csv(PROC / "turn_quantile_horizons.csv")
+    hz = hz[hz["type"].isin(["month-end", "quarter-end"]) & hz["version"].isin(["raw", "calibrated"])]
+    # The naive range (src/turn_quantiles.py) leads each type and horizon.
+    nr = pd.read_csv(PROC / "turn_naive_ranges.csv")
+    nr = nr[(nr["method"] == "naive range") & nr["type"].isin(["month-end", "quarter-end"])]
+    nr = nr.rename(columns={"at_or_below_q50": "cover_q50", "at_or_below_q90": "cover_q90",
+                            "at_or_below_q95": "cover_q95"}).assign(version="naive")
+    hz = pd.concat([nr[["type", "horizon", "version", "n", "cover_q50", "cover_q90", "cover_q95",
+                        "pinball_q90"]], hz], ignore_index=True)
+    hz["order"] = hz["version"].map({"naive": 0, "raw": 1, "calibrated": 2})
+    hz = hz.sort_values(["type", "horizon", "order"]).drop(columns="order").reset_index(drop=True)
+    hz_view = pd.DataFrame({
+        T["c_type"]: hz["type"].map(lambda k: T[f"turn_{k}"]),
+        T["c_h"]: hz["horizon"].astype(str),
+        T["c_version"]: hz["version"].map({"naive": T["naive_label"], "raw": T["v_raw"],
+                                           "calibrated": T["v_cal"]}),
+        T["c_n"]: hz["n"].astype(str),
+        T["c_cov3"]: ["/".join(n(100 * r[c], 0) for c in ("cover_q50", "cover_q90", "cover_q95"))
+                      for _, r in hz.iterrows()],
+        T["c_pin90"]: fmt_col(hz["pinball_q90"], 2)})
 
-st.markdown(f"**{T['s3b']}**")
-imp = pd.read_csv(PROC / "permutation_importance.csv")
-KINDS = [T["kind_one"], T["kind_group"]]
-imp["kind"] = np.where(imp["n_cols"] > 1, KINDS[1], KINDS[0])
-# Group rows get a translated name; single predictors keep their variable name.
-imp["what"] = imp["what"].map(lambda w: T["groups"].get(w, w))
-for col, dec in (("mean_bp", 4), ("p10", 4), ("p90", 4)):
-    imp[col + "_s"] = fmt_col(imp[col], dec, sign=True)
-TABLES["dl_importance"] = imp[["what", "n_cols", "mean_bp", "p10", "p90"]]
-order = imp.sort_values("mean_bp", ascending=False)["what"].tolist()
-# 19 categories: Altair drops labels to avoid overlap unless told not to.
-enc_y = alt.Y("what:N", sort=order, title=None,
-              axis=alt.Axis(labelOverlap=False, labelLimit=200))
-dots = (alt.Chart(imp).mark_point(filled=True, size=60)
-        .encode(x=alt.X("mean_bp:Q", title=T["ax_rmse"]),
-                y=enc_y,
-                color=alt.Color("kind:N", title=None,
-                                scale=alt.Scale(domain=KINDS, range=[BLUE, ORANGE]),
-                                legend=alt.Legend(orient="top")),
-                tooltip=[alt.Tooltip("what:N", title=T["tt_predictor"]),
-                         alt.Tooltip("mean_bp_s:N", title=T["tt_rmse"]),
-                         alt.Tooltip("p10_s:N", title=T["tt_p10"]),
-                         alt.Tooltip("p90_s:N", title=T["tt_p90"])]))
-whisk = (alt.Chart(imp).mark_rule(strokeWidth=2, opacity=0.65)
-         .encode(x="p10:Q", x2="p90:Q", y=enc_y,
-                 color=alt.Color("kind:N", legend=None,
-                                 scale=alt.Scale(domain=KINDS, range=[BLUE, ORANGE]))))
-zline = (alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=MUTED, strokeWidth=1)
-         .encode(x="x:Q"))
+    t1, t2 = st.columns(2)
+    with t1:
+        st.markdown(f"**{T['tb_rmse']}**")
+        show_table("dl_r2", r2_view, rmse_raw)
+    with t2:
+        st.markdown(f"**{T['tb_dm']}**")
+        # Only R² is coloured: a negative DM statistic means the model wins, so a
+        # red/blue sign colour would read backwards there.
+        show_table("dl_dm", dm_view, dm_long, signed=[T["c_r2_bench"]], height=320)
+    t3, t4 = st.columns(2)
+    with t3:
+        st.markdown(f"**{T['tb_cov']}**")
+        show_table("dl_cov", cov_view, cov_raw)
+    with t4:
+        st.markdown(f"**{T['tb_turns']}**")
+        show_table("dl_turnscores", hz_view, hz, height=260)
 
-comp = pd.read_csv(PROC / "model_comparison.csv", parse_dates=["date"])
-# Naive first: yesterday's deviation carried forward, on the same dates.
-first = comp[comp["model"] == comp["model"].iloc[0]].merge(oos[["date", "naive"]], on="date")
-f24 = first[first["date"].dt.year >= 2024]
-rival = [{"model": "naive", "r2_vs_ar1": r2(first["y"], first["naive"], first["ar1"]),
-          "r2_vs_ar1_2024": r2(f24["y"], f24["naive"], f24["ar1"]),
-          "rmse_bp": float(np.sqrt(np.mean((first["y"] - first["naive"]) ** 2)))}]
-for name, g in comp.groupby("model", sort=False):
-    g24 = g[g["date"].dt.year >= 2024]
-    rival.append({"model": name, "r2_vs_ar1": r2(g["y"], g["pred"], g["ar1"]),
-                  "r2_vs_ar1_2024": r2(g24["y"], g24["pred"], g24["ar1"]),
-                  "rmse_bp": float(np.sqrt(np.mean((g["y"] - g["pred"]) ** 2)))})
-rival = pd.DataFrame(rival)
-rival_view = pd.DataFrame({T["c_model"]: rival["model"].map(
-    lambda m: T["naive_label"] if m == "naive" else T["rivals"].get(m, m)),
-                           T["c_r2_all"]: fmt_col(rival["r2_vs_ar1"], 3, sign=True),
-                           T["c_r2_24"]: fmt_col(rival["r2_vs_ar1_2024"], 3, sign=True),
-                           T["c_rmse"]: fmt_col(rival["rmse_bp"], 3)})
-i1, i2 = st.columns([1.3, 1])
-i1.altair_chart(style((whisk + dots + zline).properties(height=21 * len(imp) + 80)),
-                width="stretch")
-with i2:
-    st.markdown(f"**{T['tb_rival']}**")
-    show_table("dl_rival", rival_view, rival, signed=[T["c_r2_all"], T["c_r2_24"]])
-
-st.divider()
-
-# ------------------------------------------------------------ is it worth it
-st.subheader(T["s4"], anchor="carry")
-RULE_NET = carry_rules(carry)
-RULE_NET_1BP = carry_rules(carry, 1.0)
-# The LASSO's edge over AR(1) is the gap between the two net figures as the
-# table shows them (5.273 - 5.270); unrounded it is 0.0025 bp.
-CARRY_ARGS = dict(prize=n(RULE_NET[4] - RULE_NET[0], 3),
-                  edge=n(round(RULE_NET[3], 3) - round(RULE_NET[2], 3), 3),
-                  lasso1=n(RULE_NET_1BP[3] - RULE_NET_1BP[0], 3, sign=True),
-                  ar1_1=n(RULE_NET_1BP[2] - RULE_NET_1BP[0], 3, sign=True),
-                  days=n(len(carry), 0))
-st.caption(T["cap_short_carry"].format(**CARRY_ARGS))
-always = carry["carry_bp"].mean()
-peak = daily_bt["carry_bp"].max()
-r1, r2c, r3 = st.columns([1, 1, 3])
-r1.metric(T["tile_carry"], f"{n(always, 2)} {BP}", help=T["tile_carry_help"].format(**CARRY_ARGS))
-r2c.metric(T["tile_peak"], f"{n(peak)} {BP}", help=T["tile_peak_help"])
-# Net carry of each placement rule at zero switching cost, computed from the
-# backtest's own decisions so the table cannot drift from carry_backtest.csv.
-# None marks the rule's own column, shown as a dash.
-NET = [round(v, 3) for v in RULE_NET]
-VS_ALWAYS = [None] + [round(v - RULE_NET[0], 3) for v in RULE_NET[1:]]
-VS_KNOWN = [round(v - RULE_NET[1], 3) if i != 1 else None for i, v in enumerate(RULE_NET)]
-RULES = ["always lend", "known only, no model", "AR(1)", "two-stage LASSO", "perfect foresight"]
-dash = lambda v: "—" if v is None else n(v, 3, sign=True)  # noqa: E731
-rules = pd.DataFrame({
-    T["col_rule"]: [T[k] for k in ("rule_always", "rule_known", "rule_ar1",
-                                   "rule_lasso", "rule_perfect")],
-    T["col_net"]: [n(v, 3) for v in NET],
-    T["col_vs_always"]: [dash(v) for v in VS_ALWAYS],
-    T["col_vs_known"]: [dash(v) for v in VS_KNOWN],
-})
-with r3:
-    show_table("dl_rules", rules, pd.DataFrame({"rule": RULES, "net_bp": NET,
-                                                "vs_always_lend_bp": VS_ALWAYS,
-                                                "vs_known_only_bp": VS_KNOWN}),
-               signed=[T["col_vs_always"], T["col_vs_known"]])
-
-st.divider()
-
-# ------------------------------------------------------- what the range is worth
-st.subheader(T["s5"], anchor="value")
-st.caption(T["s5_cap"])
-TV = load_turn_value()
+    # R² by year as bars, and the forecast with its 80% interval.
+    o = oos.copy()
+    o["year"] = o["date"].dt.year
+    sk = (o.groupby("year")
+          .apply(lambda g: r2(g["y"], g["two_stage"], g["ar1"]), include_groups=False)
+          .rename("r2").reset_index())
+    sk["sign"] = np.where(sk["r2"] >= 0, "adds", "hurts")   # internal, not shown
+    sk["r2_s"] = fmt_col(sk["r2"], 3, sign=True)
+    sk["label_s"] = fmt_col(sk["r2"], 2, sign=True)
+    dv = (alt.Chart(sk).mark_bar(cornerRadiusTopLeft=3, cornerRadiusTopRight=3,
+                                 cornerRadiusBottomLeft=3, cornerRadiusBottomRight=3, size=20)
+          .encode(x=alt.X("year:O", title=None),
+                  y=alt.Y("r2:Q", title=T["ax_r2"]),
+                  color=alt.Color("sign:N", title=None,
+                                  scale=alt.Scale(domain=["adds", "hurts"], range=[BLUE, RED]),
+                                  legend=None),
+                  tooltip=[alt.Tooltip("year:O", title=T["tt_year"]),
+                           alt.Tooltip("r2_s:N", title=T["tt_r2"])]))
+    zero = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
 
 
-def value_table(kind: str) -> pd.DataFrame:
-    """Calibrated model against the naive range for one turn type, by horizon."""
-    g = TV[TV["type"] == kind].sort_values(["horizon", "method"])
-    return pd.DataFrame({
-        T["tv_h"]: g["horizon"].astype(str).to_numpy(),
-        T["tv_method"]: [T["tv_model"] if m == "calibrated model" else T["tv_naive"]
-                         for m in g["method"]],
-        T["tv_hits"]: [f"{h}/{k}" for h, k in zip(g["hits"], g["n"])],
-        T["tv_cush"]: [n(v, 1) for v in g["mean_cushion_bp"]],
-        T["tv_over"]: [n(v, 2) for v in g["mean_overshoot_bp"]],
-        T["tv_worst"]: [n(v, 1) for v in g["worst_overshoot_bp"]],
-        T["tv_cush_usd"]: [n(v, 0) for v in g["mean_cushion_usd_per_bn"]],
-        T["tv_over_usd"]: [n(v, 0) for v in g["mean_overshoot_usd_per_bn"]],
+    # dy is a mark property, not an encoding channel, so the label sits above a
+    # positive bar and below a negative one via two layers rather than a condition.
+    def dlabel(frame: pd.DataFrame, dy: int) -> alt.Chart:
+        return (alt.Chart(frame).mark_text(dy=dy, font=FONT, fontSize=10, color=INK)
+                .encode(x="year:O", y="r2:Q", text="label_s:N"))
+
+
+    dlab = dlabel(sk[sk["r2"] >= 0], -7) + dlabel(sk[sk["r2"] < 0], 12)
+    fan = o.dropna(subset=["lo80"]).tail(250).copy()
+    fan["inside"] = np.where((fan["y"] >= fan["lo80"]) & (fan["y"] <= fan["hi80"]),
+                             T["fan_inside"], T["fan_outside"])
+    fan["date_s"] = date_col(fan["date"])
+    fan["y_s"] = fmt_col(fan["y"], 1)
+    fan["f_s"] = fmt_col(fan["two_stage"], 1)
+    fan["band_s"] = fmt_col(fan["lo80"], 1) + " ; " + fmt_col(fan["hi80"], 1)
+    fan_tt = [alt.Tooltip("date_s:N", title=T["tt_date"]),
+              alt.Tooltip("y_s:N", title=T["tt_outcome"]),
+              alt.Tooltip("f_s:N", title=T["tt_forecast"]),
+              alt.Tooltip("band_s:N", title=T["tt_band"])]
+    fx = alt.X("date:T", title=None)
+    fband = (alt.Chart(fan).mark_area(opacity=0.7, color=BAND)
+             .encode(x=fx, y=alt.Y("lo80:Q", title=T["ax_dev"]), y2="hi80:Q"))
+    fline = (alt.Chart(fan).mark_line(strokeWidth=1.4, color=BLUE)
+             .encode(x=fx, y="two_stage:Q", tooltip=fan_tt))
+    fdots = (alt.Chart(fan).mark_point(filled=True, size=14)
+             .encode(x=fx, y="y:Q",
+                     color=alt.Color("inside:N", title=None,
+                                     scale=alt.Scale(domain=[T["fan_inside"], T["fan_outside"]],
+                                                     range=[MUTED, RED]),
+                                     legend=alt.Legend(orient="top")),
+                     tooltip=fan_tt))
+    c1, c2 = st.columns(2)
+    c1.altair_chart(style((dv + zero + dlab).properties(height=240, title=T["ch_r2"])),
+                    width="stretch")
+    c2.altair_chart(style((fband + fline + fdots).properties(height=240, title=T["ch_fan"])),
+                    width="stretch")
+
+    st.markdown(f"**{T['s3b']}**")
+    imp = pd.read_csv(PROC / "permutation_importance.csv")
+    KINDS = [T["kind_one"], T["kind_group"]]
+    imp["kind"] = np.where(imp["n_cols"] > 1, KINDS[1], KINDS[0])
+    # Group rows get a translated name; single predictors keep their variable name.
+    imp["what"] = imp["what"].map(lambda w: T["groups"].get(w, w))
+    for col, dec in (("mean_bp", 4), ("p10", 4), ("p90", 4)):
+        imp[col + "_s"] = fmt_col(imp[col], dec, sign=True)
+    TABLES["dl_importance"] = imp[["what", "n_cols", "mean_bp", "p10", "p90"]]
+    order = imp.sort_values("mean_bp", ascending=False)["what"].tolist()
+    # 19 categories: Altair drops labels to avoid overlap unless told not to.
+    enc_y = alt.Y("what:N", sort=order, title=None,
+                  axis=alt.Axis(labelOverlap=False, labelLimit=200))
+    dots = (alt.Chart(imp).mark_point(filled=True, size=60)
+            .encode(x=alt.X("mean_bp:Q", title=T["ax_rmse"]),
+                    y=enc_y,
+                    color=alt.Color("kind:N", title=None,
+                                    scale=alt.Scale(domain=KINDS, range=[BLUE, ORANGE]),
+                                    legend=alt.Legend(orient="top")),
+                    tooltip=[alt.Tooltip("what:N", title=T["tt_predictor"]),
+                             alt.Tooltip("mean_bp_s:N", title=T["tt_rmse"]),
+                             alt.Tooltip("p10_s:N", title=T["tt_p10"]),
+                             alt.Tooltip("p90_s:N", title=T["tt_p90"])]))
+    whisk = (alt.Chart(imp).mark_rule(strokeWidth=2, opacity=0.65)
+             .encode(x="p10:Q", x2="p90:Q", y=enc_y,
+                     color=alt.Color("kind:N", legend=None,
+                                     scale=alt.Scale(domain=KINDS, range=[BLUE, ORANGE]))))
+    zline = (alt.Chart(pd.DataFrame({"x": [0]})).mark_rule(color=MUTED, strokeWidth=1)
+             .encode(x="x:Q"))
+
+    comp = pd.read_csv(PROC / "model_comparison.csv", parse_dates=["date"])
+    # Naive first: yesterday's deviation carried forward, on the same dates.
+    first = comp[comp["model"] == comp["model"].iloc[0]].merge(oos[["date", "naive"]], on="date")
+    f24 = first[first["date"].dt.year >= 2024]
+    rival = [{"model": "naive", "r2_vs_ar1": r2(first["y"], first["naive"], first["ar1"]),
+              "r2_vs_ar1_2024": r2(f24["y"], f24["naive"], f24["ar1"]),
+              "rmse_bp": float(np.sqrt(np.mean((first["y"] - first["naive"]) ** 2)))}]
+    for name, g in comp.groupby("model", sort=False):
+        g24 = g[g["date"].dt.year >= 2024]
+        rival.append({"model": name, "r2_vs_ar1": r2(g["y"], g["pred"], g["ar1"]),
+                      "r2_vs_ar1_2024": r2(g24["y"], g24["pred"], g24["ar1"]),
+                      "rmse_bp": float(np.sqrt(np.mean((g["y"] - g["pred"]) ** 2)))})
+    rival = pd.DataFrame(rival)
+    rival_view = pd.DataFrame({T["c_model"]: rival["model"].map(
+        lambda m: T["naive_label"] if m == "naive" else T["rivals"].get(m, m)),
+                               T["c_r2_all"]: fmt_col(rival["r2_vs_ar1"], 3, sign=True),
+                               T["c_r2_24"]: fmt_col(rival["r2_vs_ar1_2024"], 3, sign=True),
+                               T["c_rmse"]: fmt_col(rival["rmse_bp"], 3)})
+    i1, i2 = st.columns([1.3, 1])
+    i1.altair_chart(style((whisk + dots + zline).properties(height=21 * len(imp) + 80)),
+                    width="stretch")
+    with i2:
+        st.markdown(f"**{T['tb_rival']}**")
+        show_table("dl_rival", rival_view, rival, signed=[T["c_r2_all"], T["c_r2_24"]])
+
+    st.divider()
+
+    # ------------------------------------------------------ easy or hard day?
+    st.subheader(T["s6"], anchor="confidence")
+    st.caption(T["s6_cap"])
+    CONF = pd.read_csv(PROC / "confidence_summary.csv")
+    CTEST = pd.read_csv(PROC / "confidence_tests.csv")
+    CGROUP = {"all": T["g_all"], "turn days": T["g_turn_days"], "other days": T["g_other"],
+              "2024+": "2024+"}
+    show_table("dl_conf", pd.DataFrame({
+        T["c_group"]: CONF["group"].map(CGROUP),
+        T["c_level"]: CONF["level"].map(level_label),
+        T["c_n"]: CONF["n"].astype(str),
+        T["c_mae"]: fmt_col(CONF["mae_bp"], 2),
+        T["c_cov80"]: fmt_col(100 * CONF["cover80"], 0) + "\u00a0%",
+        T["c_spread"]: fmt_col(CONF["mean_spread_bp"], 2)}), CONF, height=300)
+    rho = (CTEST[(CTEST["test"] == "spearman") & (CTEST["spread"] == "naive, AR(1), LASSO")]
+           .set_index("group")["value"])
+    icov = (CTEST[(CTEST["metric"] == "coverage") & (CTEST["group"] == "all")]
+            .set_index("test")["value"])
+    st.caption(T["s6_read"].format(r_all=n(rho["all"], 2), r_turn=n(rho["turn days"], 2),
+                                   r_24=n(rho["2024+"], 2),
+                                   ccov=n(100 * icov["interval conditional"], 0),
+                                   cur=n(100 * icov["interval current"], 0)))
+
+    st.divider()
+
+    # ------------------------------------------------------------ is it worth it
+    st.subheader(T["s4"], anchor="carry")
+    RULE_NET = carry_rules(carry)
+    RULE_NET_1BP = carry_rules(carry, 1.0)
+    # The LASSO's edge over AR(1) is the gap between the two net figures as the
+    # table shows them (5.273 - 5.270); unrounded it is 0.0025 bp.
+    CARRY_ARGS = dict(prize=n(RULE_NET[4] - RULE_NET[0], 3),
+                      edge=n(round(RULE_NET[3], 3) - round(RULE_NET[2], 3), 3),
+                      lasso1=n(RULE_NET_1BP[3] - RULE_NET_1BP[0], 3, sign=True),
+                      ar1_1=n(RULE_NET_1BP[2] - RULE_NET_1BP[0], 3, sign=True),
+                      days=n(len(carry), 0))
+    st.caption(T["cap_short_carry"].format(**CARRY_ARGS))
+    always = carry["carry_bp"].mean()
+    peak = daily_bt["carry_bp"].max()
+    r1, r2c, r3 = st.columns([1, 1, 3])
+    r1.metric(T["tile_carry"], f"{n(always, 2)} {BP}", help=T["tile_carry_help"].format(**CARRY_ARGS))
+    r2c.metric(T["tile_peak"], f"{n(peak)} {BP}", help=T["tile_peak_help"])
+    # Net carry of each placement rule at zero switching cost, computed from the
+    # backtest's own decisions so the table cannot drift from carry_backtest.csv.
+    # None marks the rule's own column, shown as a dash.
+    NET = [round(v, 3) for v in RULE_NET]
+    VS_ALWAYS = [None] + [round(v - RULE_NET[0], 3) for v in RULE_NET[1:]]
+    VS_KNOWN = [round(v - RULE_NET[1], 3) if i != 1 else None for i, v in enumerate(RULE_NET)]
+    RULES = ["always lend", "known only, no model", "AR(1)", "two-stage LASSO", "perfect foresight"]
+    dash = lambda v: "—" if v is None else n(v, 3, sign=True)  # noqa: E731
+    rules = pd.DataFrame({
+        T["col_rule"]: [T[k] for k in ("rule_always", "rule_known", "rule_ar1",
+                                       "rule_lasso", "rule_perfect")],
+        T["col_net"]: [n(v, 3) for v in NET],
+        T["col_vs_always"]: [dash(v) for v in VS_ALWAYS],
+        T["col_vs_known"]: [dash(v) for v in VS_KNOWN],
     })
+    with r3:
+        show_table("dl_rules", rules, pd.DataFrame({"rule": RULES, "net_bp": NET,
+                                                    "vs_always_lend_bp": VS_ALWAYS,
+                                                    "vs_known_only_bp": VS_KNOWN}),
+                   signed=[T["col_vs_always"], T["col_vs_known"]])
+
+    st.divider()
+
+    # ------------------------------------------------------- what the range is worth
+    st.subheader(T["s5"], anchor="value")
+    st.caption(T["s5_cap"])
+    TV = load_turn_value()
 
 
-qe_tv = TV[TV["type"] == "quarter-end"]
-by_m = {m: g for m, g in qe_tv.groupby("method")}
-mod, nv = by_m["calibrated model"], by_m["naive range"]
-v1, v2 = st.columns(2)
-with v1:
-    st.markdown(f"**{T['tv_qe']}**")
-    show_table("dl_value_qe", value_table("quarter-end"), qe_tv)
-with v2:
-    st.markdown(f"**{T['tv_me']}**")
-    show_table("dl_value_me", value_table("month-end"), TV[TV["type"] == "month-end"])
-st.caption(T["s5_read"].format(
-    n=int(mod["n"].sum()), m_miss=int((mod["n"] - mod["hits"]).sum()),
-    v_miss=int((nv["n"] - nv["hits"]).sum()),
-    m_worst=n(mod["worst_overshoot_bp"].max(), 1), v_worst=n(nv["worst_overshoot_bp"].max(), 1),
-    m_cush=n((mod["mean_cushion_bp"] * mod["n"]).sum() / mod["n"].sum(), 1),
-    v_cush=n((nv["mean_cushion_bp"] * nv["n"]).sum() / nv["n"].sum(), 1)))
-st.caption(T["s5_caveat"])
+    def value_table(kind: str) -> pd.DataFrame:
+        """Calibrated model against the naive range for one turn type, by horizon."""
+        g = TV[TV["type"] == kind].sort_values(["horizon", "method"])
+        return pd.DataFrame({
+            T["tv_h"]: g["horizon"].astype(str).to_numpy(),
+            T["tv_method"]: [T["tv_model"] if m == "calibrated model" else T["tv_naive"]
+                             for m in g["method"]],
+            T["tv_hits"]: [f"{h}/{k}" for h, k in zip(g["hits"], g["n"])],
+            T["tv_cush"]: [n(v, 1) for v in g["mean_cushion_bp"]],
+            T["tv_over"]: [n(v, 2) for v in g["mean_overshoot_bp"]],
+            T["tv_worst"]: [n(v, 1) for v in g["worst_overshoot_bp"]],
+            T["tv_cush_usd"]: [n(v, 0) for v in g["mean_cushion_usd_per_bn"]],
+            T["tv_over_usd"]: [n(v, 0) for v in g["mean_overshoot_usd_per_bn"]],
+        })
 
-st.divider()
 
-# ----------------------------------------------------------------- method
-st.subheader(T["method_title"], anchor="method")
-with st.expander(T["about_title"]):
-    st.markdown(T["intro"])
-with st.expander(T["m_turns"]):
-    st.markdown(T["turns_intro"].format(rrp=n(STATE.scarcity["rrp_bn_lag1"], 1),
-                                        tga=n(STATE.scarcity["tga_bn_lag1"], 0),
-                                        base=n(STATE.base_bp, 1, sign=True)))
-    st.markdown(T["turns_table_note"])
-    st.markdown(T["analogs_note"])
-    st.markdown(T["calc_note"].format(**CALC_NOTE_ARGS) if CALC_NOTE_ARGS
-                else T["calc_note"].split(". ", 1)[-1])
-with st.expander(T["m_corridor"]):
-    st.markdown(T["cap1"])
-    st.markdown(T["cap_srf"])
-with st.expander(T["m_calendar"]):
-    st.markdown(T["cap2"])
-with st.expander(T["m_model"]):
-    cov = cov_raw.set_index("group")["coverage"]
-    st.markdown(T["cap3"])
-    st.markdown(T["cap3_dm"].format(**DM_ARGS))
-    st.markdown(T["cap_fan"].format(all=n(100 * cov["all"], 1), me=n(100 * cov["month-end"], 1),
-                                    qe=n(100 * cov["quarter-end"], 1),
-                                    other=n(100 * cov["other days"], 1)))
-with st.expander(T["m_importance"]):
-    st.markdown(T["cap3b"])
-with st.expander(T["m_carry"]):
-    st.markdown(T["s4_intro"])
-    st.markdown(T["conclusion"].format(**CARRY_ARGS))
-with st.expander(T["m_value"]):
-    st.markdown(T["s5_intro"])
-with st.expander(T["m_timing"]):
-    st.markdown(T["timing_table"])
-    st.markdown(T["timing_note"])
-    st.markdown(T["sources"])
+    qe_tv = TV[TV["type"] == "quarter-end"]
+    by_m = {m: g for m, g in qe_tv.groupby("method")}
+    mod, nv = by_m["calibrated model"], by_m["naive range"]
+    v1, v2 = st.columns(2)
+    with v1:
+        st.markdown(f"**{T['tv_qe']}**")
+        show_table("dl_value_qe", value_table("quarter-end"), qe_tv)
+    with v2:
+        st.markdown(f"**{T['tv_me']}**")
+        show_table("dl_value_me", value_table("month-end"), TV[TV["type"] == "month-end"])
+    st.caption(T["s5_read"].format(
+        n=int(mod["n"].sum()), m_miss=int((mod["n"] - mod["hits"]).sum()),
+        v_miss=int((nv["n"] - nv["hits"]).sum()),
+        m_worst=n(mod["worst_overshoot_bp"].max(), 1), v_worst=n(nv["worst_overshoot_bp"].max(), 1),
+        m_cush=n((mod["mean_cushion_bp"] * mod["n"]).sum() / mod["n"].sum(), 1),
+        v_cush=n((nv["mean_cushion_bp"] * nv["n"]).sum() / nv["n"].sum(), 1)))
+    st.caption(T["s5_caveat"])
+
+    st.divider()
+
+    # ----------------------------------------------------------------- method
+    st.subheader(T["method_title"], anchor="method")
+    with st.expander(T["about_title"]):
+        st.markdown(T["intro"])
+    with st.expander(T["m_turns"]):
+        st.markdown(T["turns_intro"].format(rrp=n(STATE.scarcity["rrp_bn_lag1"], 1),
+                                            tga=n(STATE.scarcity["tga_bn_lag1"], 0),
+                                            base=n(STATE.base_bp, 1, sign=True)))
+        st.markdown(T["turns_table_note"])
+        st.markdown(T["analogs_note"])
+        st.markdown(T["calc_note"].format(**CALC_NOTE_ARGS) if CALC_NOTE_ARGS
+                    else T["calc_note"].split(". ", 1)[-1])
+    with st.expander(T["m_corridor"]):
+        st.markdown(T["cap1"])
+        st.markdown(T["cap_srf"])
+    with st.expander(T["m_calendar"]):
+        st.markdown(T["cap2"])
+    with st.expander(T["m_model"]):
+        cov = cov_raw.set_index("group")["coverage"]
+        st.markdown(T["cap3"])
+        st.markdown(T["cap3_dm"].format(**DM_ARGS))
+        st.markdown(T["cap_fan"].format(all=n(100 * cov["all"], 1), me=n(100 * cov["month-end"], 1),
+                                        qe=n(100 * cov["quarter-end"], 1),
+                                        other=n(100 * cov["other days"], 1)))
+    with st.expander(T["m_importance"]):
+        st.markdown(T["cap3b"])
+    with st.expander(T["m_conf"]):
+        st.markdown(T["s6_intro"])
+    with st.expander(T["m_carry"]):
+        st.markdown(T["s4_intro"])
+        st.markdown(T["conclusion"].format(**CARRY_ARGS))
+    with st.expander(T["m_value"]):
+        st.markdown(T["s5_intro"])
+    with st.expander(T["m_timing"]):
+        st.markdown(T["timing_table"])
+        st.markdown(T["timing_note"])
+        st.markdown(T["sources"])
 
 # ----------------------------------------------------------------- footer
 st.divider()

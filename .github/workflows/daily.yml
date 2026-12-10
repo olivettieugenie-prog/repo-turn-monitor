@@ -16,6 +16,15 @@ name: Daily forecast
 # drop queued ones; its documented mitigation is an off-peak minute. A
 # commit that changes the cron also re-registers the schedule.
 # https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
+#
+# Late starts are still the norm: from 9 November to 10 December 2026 every
+# scheduled run started 1 to 22 hours after the slot before it (median 7.5
+# hours), and the two slots slip together, so more slots would not help.
+# The forecast does not depend on the start time: inputs stop at the as-of
+# date (SOFR of D-1), and SOFR for the target D is only published at about
+# 8:00 a.m. ET on D+1. The app checks every row against that publication time
+# and shows whether the forecast was issued before the print
+# (desk.issued_before_print).
 on:
   schedule:
     - cron: "37 14 * * 1-5"
@@ -54,6 +63,10 @@ jobs:
             git fetch --depth=1 origin data
             git show FETCH_HEAD:data/live/forecast.csv > data/live/forecast.csv
             echo "restored $(($(wc -l < data/live/forecast.csv) - 1)) rows"
+            if git cat-file -e FETCH_HEAD:data/live/forward_archive.csv 2>/dev/null; then
+              git show FETCH_HEAD:data/live/forward_archive.csv > data/live/forward_archive.csv
+              echo "restored $(($(wc -l < data/live/forward_archive.csv) - 1)) archived path rows"
+            fi
           else
             echo "no data branch yet; starting a new log"
           fi
@@ -69,6 +82,11 @@ jobs:
         # data/processed on main stays the frozen backtest snapshot.
         run: cp .live_work/data/processed/daily.csv data/live/daily.csv
 
+      - name: Add the forward path to the archive
+        # forward.csv is replaced on every run; forward_archive.csv keeps every
+        # run's path with the turn quantiles the app showed (src/archive.py).
+        run: python src/archive.py append
+
       - name: Commit the log to the data branch
         run: |
           set -euo pipefail
@@ -82,11 +100,13 @@ jobs:
             find "$db" -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           fi
           mkdir -p "$db/data/live"
-          cp data/live/forecast.csv data/live/forward.csv data/live/daily.csv "$db/data/live/"
+          cp data/live/forecast.csv data/live/forward.csv data/live/daily.csv \
+             data/live/forward_archive.csv "$db/data/live/"
           cd "$db"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/live/forecast.csv data/live/forward.csv data/live/daily.csv
+          git add data/live/forecast.csv data/live/forward.csv data/live/daily.csv \
+                  data/live/forward_archive.csv
           if git diff --cached --quiet; then
             echo "nothing new to commit"
           else

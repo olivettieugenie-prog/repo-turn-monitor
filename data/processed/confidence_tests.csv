@@ -1,0 +1,33 @@
+test,spread,group,n,value,p_value,metric
+spearman,"naive, AR(1), LASSO",all,1605,0.671567,0.0,rho
+spearman,"naive, AR(1), LASSO",turn days,77,0.678538,0.0,rho
+spearman,"naive, AR(1), LASSO",other days,1528,0.667458,0.0,rho
+spearman,"naive, AR(1), LASSO",2024+,703,0.480331,0.0,rho
+spearman,five stage-two models,all,1605,0.36226,0.0,rho
+spearman,five stage-two models,turn days,77,0.44945,4.1e-05,rho
+spearman,five stage-two models,other days,1528,0.348181,0.0,rho
+spearman,five stage-two models,2024+,703,0.311619,0.0,rho
+interval current,,all,1115,0.772197,,coverage
+interval current,,all,1115,3.79025,,width_bp
+interval current,,all,1115,7.330174,,interval_score
+interval conditional,,all,1115,0.675336,,coverage
+interval conditional,,all,1115,2.434348,,width_bp
+interval conditional,,all,1115,7.498304,,interval_score
+interval current,,turn days,53,0.528302,,coverage
+interval current,,turn days,53,3.793985,,width_bp
+interval current,,turn days,53,17.652253,,interval_score
+interval conditional,,turn days,53,0.490566,,coverage
+interval conditional,,turn days,53,3.674253,,width_bp
+interval conditional,,turn days,53,17.500732,,interval_score
+interval current,,other days,1062,0.784369,,coverage
+interval current,,other days,1062,3.790064,,width_bp
+interval current,,other days,1062,6.815042,,interval_score
+interval conditional,,other days,1062,0.684557,,coverage
+interval conditional,,other days,1062,2.37247,,width_bp
+interval conditional,,other days,1062,6.999125,,interval_score
+interval current,,2024+,703,0.72973,,coverage
+interval current,,2024+,703,4.765438,,width_bp
+interval current,,2024+,703,9.616778,,interval_score
+interval conditional,,2024+,703,0.598862,,coverage
+interval conditional,,2024+,703,3.167207,,width_bp
+interval conditional,,2024+,703,10.129239,,interval_score

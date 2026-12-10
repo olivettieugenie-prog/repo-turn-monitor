@@ -19,6 +19,9 @@ sys.path.insert(0, str(ROOT / "src"))
 # data branch serves today: an unreachable URL and no local copy.
 os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
+# The forward-path archive: none, unless a test supplies one.
+os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
+os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
 
 import dashboard as db  # noqa: E402
 from i18n import LANGS, STRINGS  # noqa: E402
@@ -119,8 +122,7 @@ class TestAppHeader(unittest.TestCase):
                             self.assertEqual(htmls.count('class="strip-tile"'), 8)
                             self.assertEqual(re.findall(r'href="#([\w-]+)"', htmls), db.SECTIONS)
                             self.assertEqual([h.proto.anchor for h in at.subheader if h.proto.anchor],
-                                             db.SECTIONS[:3] + ["calendar", "corridor", "model",
-                                                                "carry", "value", "method"])
+                                             db.ALL_SECTIONS)
                             caps = " ".join(c.value for c in at.caption)
                             self.assertIn(STRINGS[lang]["hdr_delay"], caps)
             finally:
