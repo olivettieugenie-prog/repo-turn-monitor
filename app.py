@@ -337,7 +337,7 @@ def forward_panel() -> None:
                                                        fontWeight="bold", color=RED)
                                .encode(x=x, y="y:Q", text="mark:N"))
         top = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
-        st.altair_chart(style((top + layers).properties(height=250)), width="stretch")
+        st.altair_chart(style((top + layers).properties(height=330)), width="stretch")
 
         sc = pd.read_csv(PROC / "forward_backtest.csv")
         turn = sc[sc["days"] == "turn days"]
@@ -356,50 +356,57 @@ def level_label(v) -> str:
     return T[f"conf_{v}"] if v in LEVELS else "—"
 
 
-def hero_row() -> None:
-    """The answer first: the next print, the next turn and the live record.
-    No confidence label here: src/confidence.py finds it adds nothing on turn
-    days since 2024, and turns are what this page is for."""
+def hero_column() -> None:
+    """The answer first, stacked in a narrow column beside the forward
+    calendar: the next print, the live record with its error against naive,
+    and the next turn. No confidence label here: src/confidence.py finds it
+    adds nothing on turn days since 2024, and turns are what this page is for."""
     with st.container(border=True):
-        c1, c2, c3 = st.columns(3)
         if LIVE_ROW is not None:
             r = LIVE_ROW
-            c1.metric(T["hero_print_label"].format(date=desk.long_date(r["target_date"], LANG)),
+            st.metric(T["hero_print_label"].format(date=desk.long_date(r["target_date"], LANG)),
                       f"{n(r['implied_sofr_pct'], 2)}\u00a0%")
-            c1.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
+            st.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
                                                   lo=n(r["implied_sofr_lo_pct"], 2),
                                                   hi=n(r["implied_sofr_hi_pct"], 2)))
         else:
-            c1.caption(T["desk_none"])
-        turns = roll_cost.upcoming_turns(today(), turns_until(today()))
-        if turns:
+            st.caption(T["desk_none"])
+    if LIVE is not None:
+        with st.container(border=True):
+            s = LIVE.dropna(subset=["realised_bp"])
+            start = desk.long_date(LIVE["target_date"].min(), LANG)
+            if len(s):
+                k, m = int(s["hit"].sum()), len(s)
+                lo, hi = desk.wilson(k, m)
+                st.metric(T["hero_rec_label"].format(start=start),
+                          T["hero_rec_value"].format(k=k, n=m))
+                st.caption(T["hero_rec_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
+                w = with_naive(s).dropna(subset=["naive_bp"])
+                if len(w):
+                    e = (w["realised_bp"] - w["forecast_bp"]).abs().mean()
+                    en = (w["realised_bp"] - w["naive_bp"]).abs().mean()
+                    st.caption(T["hero_rec_mae"].format(e=n(e, 2), nv=n(en, 2), m=len(w)))
+            else:
+                st.metric(T["hero_rec_label"].format(start=start), T["hero_rec_none"])
+    turns = roll_cost.upcoming_turns(today(), turns_until(today()))
+    if turns:
+        with st.container(border=True):
             d0, k0 = turns[0]
             left = roll_cost.days_until(STATE, d0)
             label = T["hero_turn_label"].format(kind=T[f"turn_{k0}"],
                                                 date=desk.long_date(d0, LANG), days=left)
             if k0 == "year-end":
                 hist = roll_cost.year_end_history(daily)["printed_bp"]
-                c2.metric(label, T["hero_ye_value"])
-                c2.caption(T["hero_ye_cap"].format(n=len(hist), med=n(hist.median(), 0, sign=True),
+                st.metric(label, T["hero_ye_value"])
+                st.caption(T["hero_ye_cap"].format(n=len(hist), med=n(hist.median(), 0, sign=True),
                                                    max=n(hist.max(), 0, sign=True)))
             else:
                 q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
                 sc = TSCORE.loc[(k0, q["horizon"])]
-                c2.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)}\u00a0%")
-                c2.caption(T["hero_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0),
+                st.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)}\u00a0%")
+                st.caption(T["hero_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0),
                                                      kinds=T[f"turns_{k0}"],
                                                      q50=n(q["q50"], 1, sign=True)))
-        if LIVE is not None:
-            s = LIVE.dropna(subset=["realised_bp"])
-            start = desk.long_date(LIVE["target_date"].min(), LANG)
-            if len(s):
-                k, m = int(s["hit"].sum()), len(s)
-                lo, hi = desk.wilson(k, m)
-                c3.metric(T["hero_rec_label"].format(start=start),
-                          T["hero_rec_value"].format(k=k, n=m))
-                c3.caption(T["hero_rec_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
-            else:
-                c3.metric(T["hero_rec_label"].format(start=start), T["hero_rec_none"])
 
 
 def turn_cards() -> None:
@@ -420,7 +427,8 @@ def turn_cards() -> None:
         cards.append({"date": last["date"], "kind": kind, "printed_bp": float(last["spread_hi_bp"]),
                       "q90_bp": q90})
     hist = roll_cost.year_end_history(daily)["printed_bp"]
-    for d, k in roll_cost.upcoming_turns(today(), turns_until(today()))[:4]:
+    # The next turn already leads the hero column, so the cards start after it.
+    for d, k in roll_cost.upcoming_turns(today(), turns_until(today()))[1:4]:
         left = roll_cost.days_until(STATE, d)
         c = {"date": pd.Timestamp(d), "kind": k, "days": left}
         if k == "year-end":
@@ -820,13 +828,16 @@ def calc_panel() -> None:
 # forecasting site: st.navigation runs one page function per visit, so the
 # Forecast page does not compute the backtest charts and vice versa.
 def forecast_page() -> None:
-    """The answer row and the turn cards lead, then the market strip, the
-    forward calendar, Next turns and the calculator. On a phone they stack in
-    that order."""
-    hero_row()
+    """The answer column on the left beside the forward calendar, then the
+    turn cards, the market strip, Next turns and the calculator. On a phone
+    the columns stack in that order."""
+    col_hero, col_fwd = st.columns([1, 2.4])
+    with col_hero:
+        hero_column()
+    with col_fwd:
+        forward_panel()
     turn_cards()
     st.html(dashboard.strip_html(TILES, LANG))
-    forward_panel()
     col_turns, col_calc = st.columns([1.7, 1])
     with col_turns:
         turns_panel()

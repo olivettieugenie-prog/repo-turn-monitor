@@ -69,11 +69,11 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
   background: var(--surface);
   border: 1px solid var(--grid);
   border-radius: 6px;
-  padding: 0.45rem 0.6rem;
+  padding: 0.35rem 0.6rem;
   min-width: 0;
 }
 .strip-tile .t-label { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.strip-tile .t-value { font-size: 18px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.strip-tile .t-value { font-size: 15px; font-weight: 600; color: var(--ink); white-space: nowrap; }
 .strip-tile .t-foot { display: flex; justify-content: space-between; gap: 0.4rem; font-size: 12px; }
 .strip-tile .t-chg { font-weight: 600; white-space: nowrap; }
 .strip-tile .t-date { color: var(--muted); white-space: nowrap; }
@@ -93,7 +93,7 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
   background: var(--surface);
   border: 1px dashed var(--grid);
   border-radius: 6px;
-  padding: 0.45rem 0.6rem;
+  padding: 0.35rem 0.6rem;
   min-width: 0;
 }
 .turn-card.past { border-style: solid; }
