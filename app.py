@@ -336,8 +336,7 @@ def forward_panel() -> None:
             layers = layers + (alt.Chart(ye).mark_text(dy=-12, font=FONT, fontSize=11,
                                                        fontWeight="bold", color=RED)
                                .encode(x=x, y="y:Q", text="mark:N"))
-        top = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
-        st.altair_chart(style((top + layers).properties(height=330)), width="stretch")
+        st.altair_chart(style(layers.properties(height=330)), width="stretch")
 
         sc = pd.read_csv(PROC / "forward_backtest.csv")
         turn = sc[sc["days"] == "turn days"]
