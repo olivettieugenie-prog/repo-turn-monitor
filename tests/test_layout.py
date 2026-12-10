@@ -23,6 +23,8 @@ os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / 
 # The forward-path archive: none, unless a test supplies one.
 os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
 os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
+# Render the three pages in one run, so whole-app checks see every section.
+os.environ.setdefault("REPO_PAGE", "all")
 
 import pandas as pd  # noqa: E402
 
@@ -71,9 +73,6 @@ class LayoutTest(unittest.TestCase):
                     at = self.run_app(lang, theme)
                     anchors = {h.proto.anchor: h.value for h in at.subheader if h.proto.anchor}
                     self.assertEqual(set(anchors), set(db.ALL_SECTIONS))
-                    self.assertEqual([t.label for t in at.tabs],
-                                     [STRINGS[lang][k] for k in ("tab_forecast", "tab_track",
-                                                                 "tab_research")])
                     for sec, key in HEADING.items():
                         self.assertEqual(anchors[sec], STRINGS[lang][key])
                     nav = " ".join(h.proto.body for h in at.html)

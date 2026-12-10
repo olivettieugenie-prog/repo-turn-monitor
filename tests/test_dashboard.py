@@ -22,6 +22,8 @@ os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / 
 # The forward-path archive: none, unless a test supplies one.
 os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
 os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
+# Render the three pages in one run, so whole-app checks see every section.
+os.environ.setdefault("REPO_PAGE", "all")
 
 import dashboard as db  # noqa: E402
 from i18n import LANGS, STRINGS  # noqa: E402

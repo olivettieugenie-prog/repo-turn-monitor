@@ -7,8 +7,12 @@ Idea. Three one-day forecasts of the deviation exist every day: the naive
 carry-forward (yesterday's value), AR(1), and the two-stage LASSO. When they
 agree, the day is "easy"; when they disagree, at least two of them are wrong
 by a lot. The spread is their standard deviation, in bp. It is known before
-the target day, so it is a fair ex-ante label, and the live job can compute it
-without fitting anything new.
+the target day, so it is a fair ex-ante label.
+
+Verdict (December 2026): the spread ranks errors on ordinary days, but since
+2024 every turn day falls in the low level, so on turns, the purpose of the
+app, it adds nothing to the calendar flag. The app therefore shows this as a
+documented result in Research and does not label the live forecast.
 
 Test, walk-forward. Each day is put in a tertile of the spreads of the 250
 days before it (high, medium or low confidence). The window is rolling, not
@@ -32,8 +36,6 @@ Writes
     data/processed/confidence_summary.csv    n, MAE and 80% coverage by group and level
     data/processed/confidence_tests.csv      Spearman tests and the interval comparison
     data/processed/confidence_thresholds.csv cut points from the last 250 days of the backtest
-The live job (forecast_next.py) recomputes the cut points from its own last
-250 walk-forward days on every run, with thresholds() below.
 """
 from __future__ import annotations
 

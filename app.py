@@ -21,8 +21,9 @@ numbers) stay in Vega's default English format: st.altair_chart exposes no
 locale setting, and the only alternative is rewriting every label by
 expression. Axis titles, tooltips and in-chart labels are translated.
 
-Layout. Three tabs, after the reference forecasting sites that lead with the
-answer and keep the scoring apart: Forecast (the next print, the next turn and
+Layout. Three pages in the top navigation (st.navigation), after the
+reference forecasting sites that lead with the answer and keep the scoring
+apart. Each visit runs only its own page: Forecast (the next print, the next turn and
 the live record in one row, turn cards, the forward calendar, the turns table
 and the term-or-roll calculator), Track record (the next-day log scored every
 day, how one turn's forecast moved run after run, and the live record by
@@ -356,7 +357,9 @@ def level_label(v) -> str:
 
 
 def hero_row() -> None:
-    """The answer first: the next print, the next turn and the live record."""
+    """The answer first: the next print, the next turn and the live record.
+    No confidence label here: src/confidence.py finds it adds nothing on turn
+    days since 2024, and turns are what this page is for."""
     with st.container(border=True):
         c1, c2, c3 = st.columns(3)
         if LIVE_ROW is not None:
@@ -366,9 +369,6 @@ def hero_row() -> None:
             c1.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
                                                   lo=n(r["implied_sofr_lo_pct"], 2),
                                                   hi=n(r["implied_sofr_hi_pct"], 2)))
-            lvl = r.get("confidence")
-            c1.caption(T["hero_conf"].format(level=level_label(lvl) if lvl in LEVELS
-                                             else T["conf_na"]))
         else:
             c1.caption(T["desk_none"])
         turns = roll_cost.upcoming_turns(today(), turns_until(today()))
@@ -449,7 +449,7 @@ PERIODS = {"p7": 7, "p30": 30, "all": None}
 def track_panel() -> None:
     """Today's call, then the live log scored every day with the same columns
     as the reference sites: error against naive, hit rate with its interval,
-    issue time against print time, and the confidence level."""
+    and issue time against print time."""
     with st.container(border=True):
         st.subheader(T["track_title"], anchor="track")
         if LIVE_ROW is None:
@@ -464,14 +464,12 @@ def track_panel() -> None:
         if int(row.get("range_unconfirmed", 0) or 0):
             st.warning(T["desk_unconfirmed"].format(target=target))
         st.markdown(T["track_call"].format(date=target))
-        k1, k2, k3 = st.columns(3)
+        k1, k2 = st.columns(2)
         k1.metric(T["desk_forecast"], f"{n(row['forecast_bp'], 1, sign=True)}\u00a0{BP}")
         k1.caption(T["desk_range"].format(lo=n(row["lower_bp"], 1, sign=True),
                                           hi=n(row["upper_bp"], 1, sign=True)))
         if pd.notna(row.get("implied_sofr_pct")):
             k2.metric(T["desk_sofr"], f"{n(row['implied_sofr_pct'], 2)}\u00a0%")
-        lvl = row.get("confidence")
-        k3.metric(T["tr_conf"], level_label(lvl) if lvl in LEVELS else T["conf_na"])
         with st.expander(T["track_note_title"]):
             flags = desk.flags_in_play(row, LANG)
             st.markdown(T["desk_flags"].format(flags=", ".join(flags) or T["desk_no_flags"]))
@@ -527,24 +525,10 @@ def track_panel() -> None:
             T["tr_ar1"]: fmt_col(v["ar1_bp"], 1, sign=True),
             T["tr_real"]: fmt_col(v["realised_bp"], 1, sign=True),
             T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in v["hit"]],
-            T["tr_conf"]: [level_label(x) for x in v.get("confidence", pd.Series(index=v.index))],
             T["tr_before"]: [T["yes"] if b else T["no"] for b in v["before"]],
         })
         show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"]], height=280)
         st.caption(T["trk_cap"])
-        if "confidence" in s and s["confidence"].isin(LEVELS).any():
-            g = s[s["confidence"].isin(LEVELS)]
-            rows = [{"level": lv, "n": int((g["confidence"] == lv).sum()),
-                     "mae_bp": float((g.loc[g["confidence"] == lv, "realised_bp"]
-                                      - g.loc[g["confidence"] == lv, "forecast_bp"]).abs().mean()),
-                     "hit": float(g.loc[g["confidence"] == lv, "hit"].mean())}
-                    for lv in LEVELS if (g["confidence"] == lv).any()]
-            raw = pd.DataFrame(rows)
-            st.markdown(f"**{T['trk_conf_title']}**")
-            show_table("dl_live_conf", pd.DataFrame({
-                T["c_level"]: raw["level"].map(level_label), T["c_n"]: raw["n"].astype(str),
-                T["c_mae"]: fmt_col(raw["mae_bp"], 2),
-                T["c_cov80"]: fmt_col(100 * raw["hit"], 0) + "\u00a0%"}), raw)
         miss = s.assign(err=s["realised_bp"] - s["forecast_bp"])
         miss = miss.loc[miss["err"].abs().sort_values(ascending=False).index].head(5)
         st.markdown(f"**{T['miss_title']}**")
@@ -553,9 +537,7 @@ def track_panel() -> None:
             T["tr_fc"]: fmt_col(miss["forecast_bp"], 1, sign=True),
             T["tr_real"]: fmt_col(miss["realised_bp"], 1, sign=True),
             T["miss_err"]: fmt_col(miss["err"], 1, sign=True),
-            T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in miss["hit"]],
-            T["tr_conf"]: [level_label(x) for x in miss.get("confidence",
-                                                           pd.Series(index=miss.index))]}),
+            T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in miss["hit"]]}),
                    miss, signed=[T["miss_err"]])
 
 
@@ -834,11 +816,13 @@ def calc_panel() -> None:
         st.caption(T["calc_note_short"].format(**CALC_NOTE_ARGS))
 
 
-# Forecast tab: the answer row and the turn cards lead, then the market strip,
-# the forward calendar, Next turns and the calculator. On a phone they stack
-# in that order.
-tab_fc, tab_tr, tab_rs = st.tabs([T["tab_forecast"], T["tab_track"], T["tab_research"]])
-with tab_fc:
+# Three pages, each rendering only its own content, after the reference
+# forecasting site: st.navigation runs one page function per visit, so the
+# Forecast page does not compute the backtest charts and vice versa.
+def forecast_page() -> None:
+    """The answer row and the turn cards lead, then the market strip, the
+    forward calendar, Next turns and the calculator. On a phone they stack in
+    that order."""
     hero_row()
     turn_cards()
     st.html(dashboard.strip_html(TILES, LANG))
@@ -848,12 +832,15 @@ with tab_fc:
         turns_panel()
     with col_calc:
         calc_panel()
-with tab_tr:
+
+
+def track_page() -> None:
     track_panel()
     evolution_panel()
     horizon_panel()
 
-with tab_rs:
+
+def research_page() -> None:
     st.html(dashboard.navbar(LANG))
     # ------------------------------------------------------- calendar: turn map
     rec = oos[oos["date"].dt.year >= 2024]
@@ -1255,8 +1242,7 @@ with tab_rs:
            .set_index("group")["value"])
     icov = (CTEST[(CTEST["metric"] == "coverage") & (CTEST["group"] == "all")]
             .set_index("test")["value"])
-    st.caption(T["s6_read"].format(r_all=n(rho["all"], 2), r_turn=n(rho["turn days"], 2),
-                                   r_24=n(rho["2024+"], 2),
+    st.caption(T["s6_read"].format(r_all=n(rho["all"], 2), r_24=n(rho["2024+"], 2),
                                    ccov=n(100 * icov["interval conditional"], 0),
                                    cur=n(100 * icov["interval current"], 0)))
 
@@ -1394,6 +1380,20 @@ with tab_rs:
         st.markdown(T["timing_table"])
         st.markdown(T["timing_note"])
         st.markdown(T["sources"])
+
+PAGES = {"forecast": (forecast_page, "tab_forecast"),
+         "track": (track_page, "tab_track"),
+         "research": (research_page, "tab_research")}
+# REPO_PAGE picks the page a session opens on (default: forecast). The value
+# "all" renders every page in one run, for the tests that check the whole app
+# at once; AppTest cannot switch between function pages.
+ONLY = os.environ.get("REPO_PAGE", "forecast")
+if ONLY == "all":
+    for fn, _ in PAGES.values():
+        fn()
+else:
+    st.navigation([st.Page(fn, title=T[key], url_path=k, default=(k == ONLY))
+                   for k, (fn, key) in PAGES.items()], position="top").run()
 
 # ----------------------------------------------------------------- footer
 st.divider()

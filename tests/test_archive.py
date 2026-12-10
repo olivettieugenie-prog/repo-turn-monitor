@@ -19,6 +19,8 @@ os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
 os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
 os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
+# Render the three pages in one run, so whole-app checks see every section.
+os.environ.setdefault("REPO_PAGE", "all")
 
 import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -153,7 +155,6 @@ class TrackTabTest(unittest.TestCase):
         self.saved = {k: os.environ.get(k) for k in self.KEYS}
         self.tmp = tempfile.TemporaryDirectory()
         log = make_log(25, 22)
-        log["confidence"] = ["high", "medium", "low", "low", "medium"] * 5
         log.to_csv(Path(self.tmp.name) / "log.csv", index=False)
         os.environ.update(
             REPO_LIVE_URL="https://example.invalid/x.csv",
@@ -183,7 +184,7 @@ class TrackTabTest(unittest.TestCase):
                 for k in ("trk_k_hit", "trk_k_mae", "trk_k_gain", "trk_k_time"):
                     self.assertIn(T[k], labels)
                 keys = [b.key for b in at.download_button]
-                for k in ("dl_live", "dl_live_conf", "dl_misses", "dl_evolution"):
+                for k in ("dl_live", "dl_misses", "dl_evolution"):
                     self.assertIn(f"download_{k}", keys)
                 self.assertEqual(at.selectbox(key="evo_turn").value, 0)
                 htmls = " ".join(h.proto.body for h in at.html)
@@ -195,6 +196,43 @@ class TrackTabTest(unittest.TestCase):
                 n7 = len(at.dataframe[[d.value.columns[0] for d in at.dataframe].index(
                     T["tr_target"])].value)
                 self.assertLess(n7, n_all)
+
+
+
+class PagesTest(unittest.TestCase):
+    """Each page renders only its own sections, as the reference site does."""
+
+    def test_each_page_is_isolated(self):
+        import dashboard as db
+        from streamlit.testing.v1 import AppTest
+        saved = os.environ.get("REPO_PAGE")
+        try:
+            for page, sections in db.TABS.items():
+                with self.subTest(page=page):
+                    os.environ["REPO_PAGE"] = page
+                    at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
+                    at.run()
+                    self.assertEqual(len(at.exception), 0, at.exception)
+                    anchors = [h.proto.anchor for h in at.subheader if h.proto.anchor]
+                    self.assertEqual(anchors, sections)
+        finally:
+            os.environ["REPO_PAGE"] = saved if saved is not None else "all"
+
+    def test_no_confidence_label_outside_research(self):
+        import dashboard as db
+        from streamlit.testing.v1 import AppTest
+        saved = os.environ.get("REPO_PAGE")
+        try:
+            for page in ("forecast", "track"):
+                os.environ["REPO_PAGE"] = page
+                at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
+                at.run()
+                text = " ".join([m.label for m in at.metric] + [c.value for c in at.caption])
+                for lv in ("high", "medium", "low"):
+                    self.assertNotIn(STRINGS["en"][f"conf_{lv}"] + " confidence", text)
+                self.assertNotIn("Confidence:", text)
+        finally:
+            os.environ["REPO_PAGE"] = saved if saved is not None else "all"
 
 
 if __name__ == "__main__":

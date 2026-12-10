@@ -1327,11 +1327,9 @@ EN.update({
     "tab_research": "Research",
     "hero_print_label": "Next print · {date}",
     "hero_print_cap": "{dev} bp vs 60-day median · 80% range {lo}–{hi}%",
-    "hero_conf": "Confidence: {level}",
     "conf_high": "high",
     "conf_medium": "medium",
     "conf_low": "low",
-    "conf_na": "not computed for this run",
     "hero_turn_label": "Next turn · {kind} · {date} · {days} days",
     "hero_turn_cap": (
         "90% line: SOFR at or below it on {cov}% of past {kinds} at this "
@@ -1369,11 +1367,8 @@ EN.update({
     "trk_k_time_cap": "inputs stop at the as-of date",
     "trk_cap": (
         "One row per target day, the last run for it. Naive: the last known "
-        "deviation carried forward. Confidence comes from the spread between "
-        "naive, AR(1) and the model; it is logged from 10 December 2026."
+        "deviation carried forward."
     ),
-    "trk_conf_title": "By confidence level",
-    "tr_conf": "confidence",
     "tr_issued": "issued (New York)",
     "tr_before": "before print",
     "tr_ar1": "AR(1), bp",
@@ -1405,11 +1400,10 @@ EN.update({
     "hz_q90": "turns at or below 90% line",
     "hz_none": "Nothing scored yet.",
     "dl_live": "Next-day record",
-    "dl_live_conf": "Live record by confidence",
     "dl_horizon": "Live record by horizon",
     "dl_evolution": "Turn forecast history",
     "dl_conf": "Confidence backtest",
-    "s6": "Can the model tell an easy day from a hard one?",
+    "s6": "Can the model flag a hard day? Yes on ordinary days, not on turns",
     "s6_cap": (
         "Spread between three forecasts of the same day (naive, AR(1), LASSO), "
         "cut into thirds over the previous 250 days. Out of sample."
@@ -1419,9 +1413,10 @@ EN.update({
     "c_cov80": "in 80% interval",
     "c_spread": "mean spread, bp",
     "s6_read": (
-        "Rank correlation of spread and error: {r_all} on all days, {r_turn} on "
-        "turns, {r_24} since 2024. The level-specific interval covered {ccov}% "
-        "against {cur}%, so the interval is unchanged."
+        "Rank correlation of spread and error: {r_all} on all days, {r_24} "
+        "since 2024. Since 2024 every turn day is low, so the label is not "
+        "shown on the other pages. A per-level interval covered {ccov}% "
+        "against {cur}%."
     ),
     "m_conf": "Confidence level",
     "s6_intro": (
@@ -1434,9 +1429,11 @@ EN.update({
         "about 0.67 over all days, 0.48 since 2024); the five stage-two models "
         "of the rival table disagree less usefully (about 0.36). On turn days "
         "since 2024 every day falls in the low level, so there the label adds "
-        "nothing to the calendar. A level-specific interval was also tested: "
-        "narrower, but it covered less than the target and scored no better, "
-        "so the app shows the level as a warning and keeps one interval."
+        "nothing to the calendar, and turns are what this app is for. So the "
+        "label stays a documented result here and is not shown on the "
+        "Forecast or Track record pages. A level-specific interval was also "
+        "tested: narrower, but it covered less than the target and scored no "
+        "better, so the interval is unchanged."
     ),
     "nav_confidence": "Confidence",
     "miss_title": "Largest misses in the period",
@@ -1459,11 +1456,9 @@ FR.update({
     "tab_research": "Analyse",
     "hero_print_label": "Prochaine publication · {date}",
     "hero_print_cap": "{dev} pb vs médiane 60 jours · fourchette 80 % {lo}–{hi} %",
-    "hero_conf": "Confiance : {level}",
     "conf_high": "élevée",
     "conf_medium": "moyenne",
     "conf_low": "faible",
-    "conf_na": "non calculée pour ce passage",
     "hero_turn_label": "Prochaine échéance · {kind} · {date} · {days} jours",
     "hero_turn_cap": (
         "Ligne à 90 % : SOFR en dessous sur {cov} % des {kinds} passées à cet "
@@ -1501,12 +1496,8 @@ FR.update({
     "trk_k_time_cap": "les données s'arrêtent à la date de calcul",
     "trk_cap": (
         "Une ligne par jour cible, le dernier passage pour ce jour. Naïf : le "
-        "dernier écart connu reconduit. La confiance vient de l'écart entre "
-        "naïf, AR(1) et le modèle ; elle est enregistrée depuis le 10 décembre "
-        "2026."
+        "dernier écart connu reconduit."
     ),
-    "trk_conf_title": "Par niveau de confiance",
-    "tr_conf": "confiance",
     "tr_issued": "émise (New York)",
     "tr_before": "avant publication",
     "tr_ar1": "AR(1), pb",
@@ -1539,11 +1530,10 @@ FR.update({
     "hz_q90": "échéances sous la ligne à 90 %",
     "hz_none": "Rien d'évalué pour l'instant.",
     "dl_live": "Suivi du lendemain",
-    "dl_live_conf": "Suivi par niveau de confiance",
     "dl_horizon": "Suivi par horizon",
     "dl_evolution": "Historique des prévisions d'échéance",
     "dl_conf": "Test de confiance",
-    "s6": "Le modèle sait-il distinguer un jour facile d'un jour difficile ?",
+    "s6": "Le modèle repère-t-il un jour difficile ? Oui les jours ordinaires, pas aux échéances",
     "s6_cap": (
         "Écart entre trois prévisions du même jour (naïf, AR(1), LASSO), "
         "découpé en tiers sur les 250 jours précédents. Hors échantillon."
@@ -1554,9 +1544,9 @@ FR.update({
     "c_spread": "écart moyen, pb",
     "s6_read": (
         "Corrélation de rang entre écart et erreur : {r_all} sur tous les "
-        "jours, {r_turn} sur les échéances, {r_24} depuis 2024. L'intervalle "
-        "par niveau a couvert {ccov} % contre {cur} %, donc l'intervalle ne "
-        "change pas."
+        "jours, {r_24} depuis 2024. Depuis 2024, chaque échéance est au niveau "
+        "faible : le niveau n'apparaît donc pas sur les autres pages. Un "
+        "intervalle par niveau a couvert {ccov} % contre {cur} %."
     ),
     "m_conf": "Niveau de confiance",
     "s6_intro": (
@@ -1569,11 +1559,12 @@ FR.update({
         "les erreurs (Spearman d'environ 0,67 sur tous les jours, 0,48 depuis "
         "2024) ; les cinq modèles concurrents de deuxième étape sont moins "
         "utiles (environ 0,36). Sur les échéances depuis 2024, tous les jours "
-        "tombent au niveau faible : là, le niveau n'ajoute rien au calendrier. "
-        "Un intervalle propre à chaque niveau a aussi été testé : plus étroit, "
-        "mais sous la couverture cible et pas meilleur au score, donc "
-        "l'application affiche le niveau comme alerte et garde un seul "
-        "intervalle."
+        "tombent au niveau faible : là, le niveau n'ajoute rien au calendrier, "
+        "et les échéances sont l'objet de cette application. Le niveau reste "
+        "donc un résultat documenté ici et n'apparaît ni sur la page Prévision "
+        "ni sur la page Suivi. Un intervalle propre à chaque niveau a aussi été "
+        "testé : plus étroit, mais sous la couverture cible et pas meilleur au "
+        "score, donc l'intervalle ne change pas."
     ),
     "nav_confidence": "Confiance",
     "miss_title": "Plus grosses erreurs de la période",
