@@ -183,7 +183,7 @@ class TrackTabTest(unittest.TestCase):
                 for k in ("trk_k_hit", "trk_k_mae", "trk_k_gain", "trk_k_time"):
                     self.assertIn(T[k], labels)
                 keys = [b.key for b in at.download_button]
-                for k in ("dl_live", "dl_live_conf", "dl_evolution"):
+                for k in ("dl_live", "dl_live_conf", "dl_misses", "dl_evolution"):
                     self.assertIn(f"download_{k}", keys)
                 self.assertEqual(at.selectbox(key="evo_turn").value, 0)
                 htmls = " ".join(h.proto.body for h in at.html)

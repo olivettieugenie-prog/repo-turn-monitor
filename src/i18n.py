@@ -1439,6 +1439,18 @@ EN.update({
         "so the app shows the level as a warning and keeps one interval."
     ),
     "nav_confidence": "Confidence",
+    "miss_title": "Largest misses in the period",
+    "miss_err": "error, bp",
+    "hard_title": "Hardest turns in the backtest, one day ahead",
+    "hard_line": "90% line, bp",
+    "hard_over": "print minus line, bp",
+    "hard_cap": (
+        "{n} out-of-sample turns from 2020, ranked by how far the print came "
+        "above the calibrated 90% line made the day before. {k} broke it."
+    ),
+    "dl_misses": "Largest live misses",
+    "dl_hard": "Hardest backtest turns",
+    "fwd_ye_tt": "year-end: history only, median and highest past print",
 })
 
 FR.update({
@@ -1564,6 +1576,19 @@ FR.update({
         "intervalle."
     ),
     "nav_confidence": "Confiance",
+    "miss_title": "Plus grosses erreurs de la période",
+    "miss_err": "erreur, pb",
+    "hard_title": "Échéances les plus difficiles du backtest, à un jour",
+    "hard_line": "ligne à 90 %, pb",
+    "hard_over": "publication moins ligne, pb",
+    "hard_cap": (
+        "{n} échéances hors échantillon depuis 2020, classées selon l'écart "
+        "entre la publication et la ligne à 90 % calibrée de la veille. {k} "
+        "l'ont dépassée."
+    ),
+    "dl_misses": "Plus grosses erreurs en direct",
+    "dl_hard": "Échéances les plus difficiles",
+    "fwd_ye_tt": "fin d'année : historique seulement, médiane et maximum passés",
 })
 
 

@@ -319,6 +319,22 @@ def forward_panel() -> None:
             lab = (alt.Chart(tq).mark_text(dy=-10, font=FONT, fontSize=11, fontWeight="bold", color=RED)
                    .encode(x=x, y="q95:Q", text="mark:N"))
             layers = layers + bar + tick + med + lab
+        # The year-end has no model, so it shows the history the turns table
+        # quotes: the median past year-end print, with the highest in the
+        # tooltip, as a hollow marker so it does not read as a forecast.
+        ye = f[f["kind"] == "year-end"].copy()
+        if len(ye):
+            hist = roll_cost.year_end_history(daily)["printed_bp"]
+            ye["y"] = float(hist.median())
+            ye["q_s"] = (n(hist.median(), 0, sign=True) + " / " + n(hist.max(), 0, sign=True))
+            tt_ye = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("h:Q", title=T["tt_h"]),
+                     alt.Tooltip("q_s:N", title=T["fwd_ye_tt"])]
+            layers = layers + (alt.Chart(ye).mark_point(shape="diamond", size=90, filled=False,
+                                                        strokeWidth=2, color=RED)
+                               .encode(x=x, y="y:Q", tooltip=tt_ye))
+            layers = layers + (alt.Chart(ye).mark_text(dy=-12, font=FONT, fontSize=11,
+                                                       fontWeight="bold", color=RED)
+                               .encode(x=x, y="y:Q", text="mark:N"))
         top = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
         st.altair_chart(style((top + layers).properties(height=250)), width="stretch")
 
@@ -346,7 +362,7 @@ def hero_row() -> None:
         if LIVE_ROW is not None:
             r = LIVE_ROW
             c1.metric(T["hero_print_label"].format(date=desk.long_date(r["target_date"], LANG)),
-                      f"{n(r['implied_sofr_pct'], 2)} %")
+                      f"{n(r['implied_sofr_pct'], 2)}\u00a0%")
             c1.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
                                                   lo=n(r["implied_sofr_lo_pct"], 2),
                                                   hi=n(r["implied_sofr_hi_pct"], 2)))
@@ -369,7 +385,7 @@ def hero_row() -> None:
             else:
                 q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
                 sc = TSCORE.loc[(k0, q["horizon"])]
-                c2.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)} %")
+                c2.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)}\u00a0%")
                 c2.caption(T["hero_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0),
                                                      kinds=T[f"turns_{k0}"],
                                                      q50=n(q["q50"], 1, sign=True)))
@@ -449,11 +465,11 @@ def track_panel() -> None:
             st.warning(T["desk_unconfirmed"].format(target=target))
         st.markdown(T["track_call"].format(date=target))
         k1, k2, k3 = st.columns(3)
-        k1.metric(T["desk_forecast"], f"{n(row['forecast_bp'], 1, sign=True)} {BP}")
+        k1.metric(T["desk_forecast"], f"{n(row['forecast_bp'], 1, sign=True)}\u00a0{BP}")
         k1.caption(T["desk_range"].format(lo=n(row["lower_bp"], 1, sign=True),
                                           hi=n(row["upper_bp"], 1, sign=True)))
         if pd.notna(row.get("implied_sofr_pct")):
-            k2.metric(T["desk_sofr"], f"{n(row['implied_sofr_pct'], 2)} %")
+            k2.metric(T["desk_sofr"], f"{n(row['implied_sofr_pct'], 2)}\u00a0%")
         lvl = row.get("confidence")
         k3.metric(T["tr_conf"], level_label(lvl) if lvl in LEVELS else T["conf_na"])
         with st.expander(T["track_note_title"]):
@@ -496,7 +512,7 @@ def track_panel() -> None:
         a2.metric(T["trk_k_mae"], n(e.mean(), 2))
         a2.caption(T["trk_k_mae_cap"].format(a=n(ea.mean(), 2), nv=n(en.mean(), 2)))
         gain = 1 - e.mean() / en.mean() if en.mean() > 0 else np.nan
-        a3.metric(T["trk_k_gain"], f"{n(100 * gain, 0, sign=True)} %")
+        a3.metric(T["trk_k_gain"], f"{n(100 * gain, 0, sign=True)}\u00a0%")
         a3.caption(T["trk_k_gain_cap"])
         a4.metric(T["trk_k_time"], f"{int(s['before'].sum())}/{m}")
         a4.caption(T["trk_k_time_cap"])
@@ -528,7 +544,19 @@ def track_panel() -> None:
             show_table("dl_live_conf", pd.DataFrame({
                 T["c_level"]: raw["level"].map(level_label), T["c_n"]: raw["n"].astype(str),
                 T["c_mae"]: fmt_col(raw["mae_bp"], 2),
-                T["c_cov80"]: fmt_col(100 * raw["hit"], 0) + " %"}), raw)
+                T["c_cov80"]: fmt_col(100 * raw["hit"], 0) + "\u00a0%"}), raw)
+        miss = s.assign(err=s["realised_bp"] - s["forecast_bp"])
+        miss = miss.loc[miss["err"].abs().sort_values(ascending=False).index].head(5)
+        st.markdown(f"**{T['miss_title']}**")
+        show_table("dl_misses", pd.DataFrame({
+            T["tr_target"]: date_col(miss["target_date"]),
+            T["tr_fc"]: fmt_col(miss["forecast_bp"], 1, sign=True),
+            T["tr_real"]: fmt_col(miss["realised_bp"], 1, sign=True),
+            T["miss_err"]: fmt_col(miss["err"], 1, sign=True),
+            T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in miss["hit"]],
+            T["tr_conf"]: [level_label(x) for x in miss.get("confidence",
+                                                           pd.Series(index=miss.index))]}),
+                   miss, signed=[T["miss_err"]])
 
 
 def evolution_panel() -> None:
@@ -603,8 +631,8 @@ def horizon_panel() -> None:
             T["c_n"]: hz["n"].astype(str),
             T["hz_mae"]: fmt_col(hz["mae_bp"], 2),
             T["hz_naive"]: fmt_col(hz["mae_naive_bp"], 2),
-            T["hz_gain"]: fmt_col(100 * hz["gain_vs_naive"], 0, sign=True) + " %",
-            T["hz_cov"]: fmt_col(100 * hz["cover80"], 0) + " %",
+            T["hz_gain"]: fmt_col(100 * hz["gain_vs_naive"], 0, sign=True) + "\u00a0%",
+            T["hz_cov"]: fmt_col(100 * hz["cover80"], 0) + "\u00a0%",
             T["hz_q90"]: [("—" if m == 0 else f"{int(round(b * m))}/{m}")
                           for b, m in zip(hz["below_q90"].fillna(0), hz["n_turn_q90"])],
         })
@@ -714,7 +742,7 @@ def turns_panel() -> None:
                 h=h1, n=int(mod["n"]), kinds=T[f"turns_{k1}"], verdict=verdict,
                 pm=n(mod["pinball_q90"], 2), pn=n(nai["pinball_q90"], 2),
                 cm=n(100 * mod["at_or_below_q90"], 0), cn=n(100 * nai["at_or_below_q90"], 0)))
-        for kind, h, share in RAW_MEDIANS:
+        for kind, h, share in dict.fromkeys(RAW_MEDIANS):   # once per type and horizon
             st.caption(T["turns_raw_median"].format(kinds=T[f"turns_{kind}"], h=h,
                                                     above=n(100 * (1 - share), 0)))
         # Client note on the first upcoming turn: the numbers come from the
@@ -864,7 +892,7 @@ with tab_rs:
     hm["mark_s"] = hm["kind"].map(lambda k: T[f"turn_{k}"])
     hm["v"] = hm["spread_hi_bp"]
     hm["v_s"] = fmt_col(hm["v"], 0, sign=True)
-    hm["lab"] = hm["v_s"] + np.where(hm["mark"] != "", " " + hm["mark"], "")
+    hm["lab"] = hm["v_s"] + np.where(hm["mark"] != "", "\u00a0" + hm["mark"], "")
     hm["date_s"] = date_col(hm["date"])
     mx = alt.X("mon:O", sort=T["months"], title=None, axis=alt.Axis(labelAngle=0, orient="top"))
     my = alt.Y("year:O", title=None)
@@ -974,7 +1002,7 @@ with tab_rs:
                             alt.Tooltip("carry_s:N", title=T["tt_carry"])]))
     if len(inside):
         top = inside.loc[[inside["carry_bp"].idxmax()]].copy()
-        top["lab"] = fmt_col(top["carry_bp"], 0) + " " + BP
+        top["lab"] = fmt_col(top["carry_bp"], 0) + "\u00a0" + BP
         top["y"] = CLIP_HI - 7
         pos = pos + (alt.Chart(top).mark_text(align="left", dx=6, font=FONT, fontSize=10, color=RED)
                      .encode(x="date:T", y=alt.Y("y:Q"), text="lab:N"))
@@ -1052,9 +1080,9 @@ with tab_rs:
              "other days, 2024+": T["g_other24"]}
     cov_view = pd.DataFrame({T["c_group"]: cov_raw["group"].map(lambda g: GROUP.get(g, g)),
                              T["c_n"]: cov_raw["n"].astype(str),
-                             T["c_cover"]: fmt_col(100 * cov_raw["coverage"], 1) + " %",
-                             T["c_below"]: fmt_col(100 * cov_raw["below"], 1) + " %",
-                             T["c_above"]: fmt_col(100 * cov_raw["above"], 1) + " %",
+                             T["c_cover"]: fmt_col(100 * cov_raw["coverage"], 1) + "\u00a0%",
+                             T["c_below"]: fmt_col(100 * cov_raw["below"], 1) + "\u00a0%",
+                             T["c_above"]: fmt_col(100 * cov_raw["above"], 1) + "\u00a0%",
                              T["c_width"]: fmt_col(cov_raw["mean_width_bp"], 2)})
     hz = pd.read_csv(PROC / "turn_quantile_horizons.csv")
     hz = hz[hz["type"].isin(["month-end", "quarter-end"]) & hz["version"].isin(["raw", "calibrated"])]
@@ -1249,8 +1277,8 @@ with tab_rs:
     always = carry["carry_bp"].mean()
     peak = daily_bt["carry_bp"].max()
     r1, r2c, r3 = st.columns([1, 1, 3])
-    r1.metric(T["tile_carry"], f"{n(always, 2)} {BP}", help=T["tile_carry_help"].format(**CARRY_ARGS))
-    r2c.metric(T["tile_peak"], f"{n(peak)} {BP}", help=T["tile_peak_help"])
+    r1.metric(T["tile_carry"], f"{n(always, 2)}\u00a0{BP}", help=T["tile_carry_help"].format(**CARRY_ARGS))
+    r2c.metric(T["tile_peak"], f"{n(peak)}\u00a0{BP}", help=T["tile_peak_help"])
     # Net carry of each placement rule at zero switching cost, computed from the
     # backtest's own decisions so the table cannot drift from carry_backtest.csv.
     # None marks the rule's own column, shown as a dash.
@@ -1313,6 +1341,19 @@ with tab_rs:
         m_cush=n((mod["mean_cushion_bp"] * mod["n"]).sum() / mod["n"].sum(), 1),
         v_cush=n((nv["mean_cushion_bp"] * nv["n"]).sum() / nv["n"].sum(), 1)))
     st.caption(T["s5_caveat"])
+    HARD = pd.read_csv(PROC / "turn_quantiles_horizon.csv")
+    HARD = HARD[(HARD["horizon"] == 1) & HARD["q90_cal"].notna()].assign(
+        over=lambda f: f["y"] - f["q90_cal"]).sort_values("over", ascending=False)
+    st.markdown(f"**{T['hard_title']}**")
+    top = HARD.head(5)
+    show_table("dl_hard", pd.DataFrame({
+        T["an_date"]: date_col(pd.to_datetime(top["date"])),
+        T["c_type"]: top["type"].map(lambda k: T[f"turn_{k}"]),
+        T["an_print"]: fmt_col(top["y"], 0, sign=True),
+        T["hard_line"]: fmt_col(top["q90_cal"], 1, sign=True),
+        T["hard_over"]: fmt_col(top["over"], 1, sign=True)}), HARD,
+               signed=[T["hard_over"]])
+    st.caption(T["hard_cap"].format(n=len(HARD), k=int((HARD["over"] > 0).sum())))
 
     st.divider()
 
