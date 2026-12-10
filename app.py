@@ -43,6 +43,24 @@ import pandas as pd
 import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
+
+# Streamlit Cloud pulls a new commit and reruns app.py, but the modules under
+# src/ stay cached in sys.modules from the first run. A new string key in
+# i18n.py was then missing and the Forecast page raised KeyError (10 Dec 2026).
+# When any src/ file is newer than the last reload, reload them all, in
+# dependency order, before the imports below pick them up.
+import importlib  # noqa: E402
+import time  # noqa: E402
+
+_SRC = Path(__file__).resolve().parent / "src"
+_LOCAL = ("i18n", "design", "market_calendar", "desk", "dashboard", "roll_cost",
+          "archive", "live_feed", "analogs", "backtest_carry")
+_loaded = [sys.modules[m] for m in _LOCAL if m in sys.modules]
+if _loaded and max(p.stat().st_mtime for p in _SRC.glob("*.py")) > min(
+        getattr(m, "_reloaded_at", 0) for m in _loaded):
+    for _m in _loaded:
+        importlib.reload(_m)
+        _m._reloaded_at = time.time()
 from design import DESIGNS, active_name  # noqa: E402
 from i18n import LANG_NAMES, LANGS, STRINGS, date_short, num  # noqa: E402
 import analogs  # noqa: E402
