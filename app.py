@@ -387,6 +387,8 @@ def hero_column() -> None:
             st.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
                                                   lo=n(r["implied_sofr_lo_pct"], 2),
                                                   hi=n(r["implied_sofr_hi_pct"], 2)))
+            if int(r.get("range_unconfirmed", 0) or 0):
+                st.warning(T["hero_unconfirmed"])
         else:
             st.caption(T["desk_none"])
     if LIVE is not None:
