@@ -151,7 +151,7 @@ def main() -> int:
     s = summary(v)
     check_hits(s, pd.read_csv(PROC / "turn_naive_ranges.csv"))
     qe = s[s["type"] == "quarter-end"]
-    assert list(qe[qe["method"] == "calibrated model"]["hits"]) == [15, 16, 16, 15]
+    assert list(qe[qe["method"] == "calibrated model"]["hits"]) == [16, 16, 16, 15]
     assert list(qe[qe["method"] == "naive range"]["hits"]) == [8, 8, 9, 10]
     v.to_csv(PROC / "turn_value.csv", index=False)
     s.to_csv(PROC / "turn_value_summary.csv", index=False)

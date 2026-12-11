@@ -85,6 +85,17 @@ TAUS = (0.50, 0.90, 0.95)
 QCOLS = ["q50", "q90", "q95"]
 STATE = ["rrp_bn_lag1", "tga_bn_lag1", "base_bp"]
 FEATURES = ["is_qe", *STATE]
+# Extra inputs by forecast horizon. At one settlement day the turn model also
+# takes SOFR minus the top of the range on the forecast date (last_spread):
+# the pressure already visible on the eve of the turn. Tested on 11 Dec 2026
+# at every horizon: it lowered pinball loss at h = 1 (month-end q50 p = 0.035,
+# q95 p = 0.004) but not consistently at 5 or 15 days, so only h = 1 uses it.
+HORIZON_EXTRA = {1: ["last_spread"]}
+ALL_FEATURES = [*FEATURES, "last_spread"]
+
+
+def features_for(h: int | None) -> list[str]:
+    return [*FEATURES, *HORIZON_EXTRA.get(h, [])]
 MIN_TRAIN = 24        # earlier turns needed before the model forecasts
 RECENT_DAYS = 500     # window of the recent-only variant, in SOFR days
 MIN_TYPE = 8          # earlier turns of a type needed for baseline (b)
@@ -101,11 +112,12 @@ def turn_days(daily: pd.DataFrame) -> pd.DataFrame:
     return t.reset_index(drop=True)
 
 
-def fit_quantiles(train: pd.DataFrame, x: pd.DataFrame) -> list[float]:
-    X = train[FEATURES].to_numpy(float)
+def fit_quantiles(train: pd.DataFrame, x: pd.DataFrame,
+                  features: list[str] = FEATURES) -> list[float]:
+    X = train[features].to_numpy(float)
     mu, sd = X.mean(0), X.std(0)
     sd[sd == 0] = 1.0
-    Z, z = (X - mu) / sd, (x[FEATURES].to_numpy(float) - mu) / sd
+    Z, z = (X - mu) / sd, (x[features].to_numpy(float) - mu) / sd
     out = []
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
@@ -115,11 +127,12 @@ def fit_quantiles(train: pd.DataFrame, x: pd.DataFrame) -> list[float]:
     return list(np.maximum.accumulate(out))  # no crossing: q50 <= q90 <= q95
 
 
-def final_coefs(t: pd.DataFrame) -> pd.DataFrame:
+def final_coefs(t: pd.DataFrame, features: list[str] = FEATURES) -> pd.DataFrame:
     """Coefficients of the fit on all month-end and quarter-end turns, mapped
-    back from standardised to raw units: q = intercept + sum(coef * x)."""
-    pool = t[t["type"] != "year-end"].dropna(subset=STATE)
-    X = pool[FEATURES].to_numpy(float)
+    back from standardised to raw units: q = intercept + sum(coef * x).
+    Every column of ALL_FEATURES is written; inputs the fit does not use get 0."""
+    pool = t[t["type"] != "year-end"].dropna(subset=[f for f in features if f != "is_qe"])
+    X = pool[features].to_numpy(float)
     mu, sd = X.mean(0), X.std(0)
     sd[sd == 0] = 1.0
     rows = []
@@ -129,7 +142,8 @@ def final_coefs(t: pd.DataFrame) -> pd.DataFrame:
             m = QuantileRegressor(quantile=tau, alpha=0.0, solver="highs").fit((X - mu) / sd, pool["y"])
             raw = m.coef_ / sd
             rows.append({"quantile": col, "intercept": float(m.intercept_ - np.sum(raw * mu)),
-                         **{f: float(c) for f, c in zip(FEATURES, raw)},
+                         **{f: 0.0 for f in ALL_FEATURES},
+                         **{f: float(c) for f, c in zip(features, raw)},
                          "n_turns": len(pool), "fit_through": pool["date"].max().date()})
     return pd.DataFrame(rows)
 
@@ -157,6 +171,9 @@ def horizon_turns(t: pd.DataFrame, daily: pd.DataFrame, h: int) -> pd.DataFrame:
     pool[STATE] = d.loc[src, STATE].to_numpy()
     pool["made_row"] = pool["row"] - h
     pool["made_date"] = d.loc[pool["made_row"].clip(lower=0), "date"].to_numpy()
+    # SOFR minus the top of the range printed on the forecast date, known
+    # when the forecast is made (the same morning, 8:00 a.m. ET).
+    pool["last_spread"] = d.loc[pool["made_row"].clip(lower=0), "spread_hi_bp"].to_numpy()
     return pool.dropna(subset=STATE)
 
 
@@ -165,7 +182,7 @@ def walk_forward_horizon(pool: pd.DataFrame, h: int) -> pd.DataFrame:
     for _, r in pool.iterrows():
         train = pool[pool["row"] <= r["made_row"]]       # printed by the forecast date
         if len(train) >= MIN_TRAIN:
-            q = fit_quantiles(train, r.to_frame().T)
+            q = fit_quantiles(train, r.to_frame().T, features_for(h))
             rows.append({"date": r["date"], "type": r["type"], "horizon": h,
                          "made_date": r["made_date"], "y": r["y"],
                          **dict(zip(QCOLS, q))})
@@ -223,7 +240,7 @@ def horizon_coefs(t: pd.DataFrame, daily: pd.DataFrame, cal: pd.DataFrame) -> pd
     out = []
     for h in HORIZONS:
         pool = horizon_turns(t, daily, h)
-        c = final_coefs(pool.assign(type=pool["type"]))
+        c = final_coefs(pool.assign(type=pool["type"]), features_for(h))
         g = cal[cal["horizon"] == h]
         for i, (col, tau) in enumerate(zip(QCOLS, TAUS)):
             e = (g["y"] - g[col]).to_numpy()
