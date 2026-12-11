@@ -338,14 +338,16 @@ def forward_panel() -> None:
             lab = (alt.Chart(tq).mark_text(dy=-10, font=FONT, fontSize=11, fontWeight="bold", color=RED)
                    .encode(x=x, y="q95:Q", text="mark:N"))
             layers = layers + bar + tick + med + lab
-        # The year-end has no model, so it shows the history the turns table
-        # quotes: the median past year-end print, with the highest in the
-        # tooltip, as a hollow marker so it does not read as a forecast.
+        # The year-end has no model, so it shows history, re-based as the
+        # hero card quotes it: today's 60-day median plus the premium of the
+        # last three year-ends over theirs (median, with the range in the
+        # tooltip), as a hollow marker so it does not read as a forecast.
         ye = f[f["kind"] == "year-end"].copy()
         if len(ye):
-            hist = roll_cost.year_end_history(daily)["printed_bp"]
-            ye["y"] = float(hist.median())
-            ye["q_s"] = (n(hist.median(), 0, sign=True) + " / " + n(hist.max(), 0, sign=True))
+            last3 = roll_cost.year_end_history(daily)["premium_bp"].dropna().iloc[-3:] + STATE.base_bp
+            ye["y"] = float(last3.median())
+            ye["q_s"] = (n(last3.median(), 0, sign=True) + " (" + n(last3.min(), 0, sign=True)
+                         + " / " + n(last3.max(), 0, sign=True) + ")")
             tt_ye = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("h:Q", title=T["tt_h"]),
                      alt.Tooltip("q_s:N", title=T["fwd_ye_tt"])]
             layers = layers + (alt.Chart(ye).mark_point(shape="diamond", size=90, filled=False,
@@ -414,10 +416,16 @@ def hero_column() -> None:
             label = T["hero_turn_label"].format(kind=T[f"turn_{k0}"],
                                                 date=desk.long_date(d0, LANG), days=left)
             if k0 == "year-end":
-                hist = roll_cost.year_end_history(daily)["printed_bp"]
+                prem = roll_cost.year_end_history(daily)["premium_bp"].dropna()
+                last3 = prem.iloc[-3:]
+                sep = "; " if LANG == "fr" else ", "
                 st.metric(label, T["hero_ye_value"])
-                st.caption(T["hero_ye_cap"].format(n=len(hist), med=n(hist.median(), 0, sign=True),
-                                                   max=n(hist.max(), 0, sign=True)))
+                st.caption(T["hero_ye_cap"].format(
+                    n=len(prem), pmin=n(prem.min(), 0, sign=True), pmax=n(prem.max(), 0, sign=True),
+                    last3=sep.join(n(v, 0, sign=True) for v in last3),
+                    base=n(STATE.base_bp, 0, sign=True),
+                    lo3=n(STATE.base_bp + last3.min(), 0, sign=True),
+                    hi3=n(STATE.base_bp + last3.max(), 0, sign=True)))
             else:
                 q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
                 sc = TSCORE.loc[(k0, q["horizon"])]
@@ -750,6 +758,14 @@ def turns_panel() -> None:
                 h=h1, n=int(mod["n"]), kinds=T[f"turns_{k1}"], verdict=verdict,
                 pm=n(mod["pinball_q90"], 2), pn=n(nai["pinball_q90"], 2),
                 cm=n(100 * mod["at_or_below_q90"], 0), cn=n(100 * nai["at_or_below_q90"], 0)))
+        if cmp_turn is not None:
+            drv = roll_cost.line_drivers(COEFS, k1, STATE.scarcity, STATE.base_bp,
+                                         roll_cost.days_until(STATE, d1), daily)
+            if drv:
+                sep = " ; " if LANG == "fr" else ", "
+                st.caption(T["turns_drivers"].format(
+                    date=desk.long_date(d1, LANG),
+                    parts=sep.join(T[f"drv_{f}"].format(v=n(v, 1, sign=True)) for f, v in drv.items())))
         for kind, h, share in dict.fromkeys(RAW_MEDIANS):   # once per type and horizon
             st.caption(T["turns_raw_median"].format(kinds=T[f"turns_{kind}"], h=h,
                                                     above=n(100 * (1 - share), 0)))
@@ -785,8 +801,9 @@ def year_end_block(res: dict) -> None:
         st.markdown(f"**{T['calc_ye_title'].format(date=desk.long_date(d, LANG))}**")
     tab = pd.DataFrame({T["ye_year"]: hist["date"].dt.year.astype(str),
                         T["an_date"]: date_col(hist["date"]),
-                        T["ye_print"]: fmt_col(p_, 0, sign=True)})
-    show_table("dl_ye", tab, hist, signed=[T["ye_print"]])
+                        T["ye_print"]: fmt_col(p_, 0, sign=True),
+                        T["ye_premium"]: fmt_col(hist["premium_bp"], 0, sign=True)})
+    show_table("dl_ye", tab, hist, signed=[T["ye_print"], T["ye_premium"]])
     st.caption(T["calc_ye_stats"].format(min=n(p_.min(), 0, sign=True),
                                          max=n(p_.max(), 0, sign=True),
                                          med=n(p_.median(), 0, sign=True), n=len(p_)))

@@ -172,6 +172,30 @@ def turn_quantiles(coefs: pd.DataFrame, kind: str, scarcity: dict, base_bp: floa
     return out
 
 
+def line_drivers(coefs: pd.DataFrame, kind: str, scarcity: dict, base_bp: float,
+                 days_left: int, daily: pd.DataFrame, quantile: str = "q90") -> dict:
+    """What moves a turn's line away from an average past turn: for each input
+    of the fit at that horizon, coefficient times (today's value minus its
+    mean over past month- and quarter-ends), in bp. The calibration shift is
+    the same for every turn, so it drops out. Inputs with a zero coefficient
+    are left out; the contributions sum to the line minus the average line."""
+    h = horizon_for(days_left, coefs["horizon"].unique())
+    r = coefs[(coefs["horizon"] == h) & (coefs["quantile"] == quantile)].iloc[0]
+    d = daily.sort_values("date").reset_index(drop=True)
+    turns = d[(d["month_end"] == 1) & (d["year_end"] == 0)]
+    past = pd.DataFrame({"is_qe": turns["quarter_end"].astype(float),
+                         "rrp_bn_lag1": turns["rrp_bn_lag1"], "tga_bn_lag1": turns["tga_bn_lag1"],
+                         "base_bp": turns["base_bp"],
+                         "last_spread": d["spread_hi_bp"].shift(1).loc[turns.index]})
+    x = {"is_qe": float(kind == "quarter-end"), "base_bp": base_bp, **scarcity}
+    out = {}
+    for f in FEATURES + EXTRA:
+        c = float(r.get(f, 0.0) or 0.0)
+        if c != 0.0 and f in x:
+            out[f] = c * (float(x[f]) - float(past[f].mean()))
+    return out
+
+
 def build_state(daily: pd.DataFrame, live_row: pd.Series | None = None,
                 oos: pd.DataFrame | None = None) -> State:
     """Pricing state from the latest live forecast if there is one, otherwise
@@ -285,9 +309,18 @@ def price(start, end, quote_pct: float, st: State, coefs: pd.DataFrame,
 
 
 def year_end_history(daily: pd.DataFrame) -> pd.DataFrame:
-    """SOFR minus the top of the range on every past year-end in the data."""
-    ye = daily[daily["year_end"] == 1][["date", "spread_hi_bp"]]
-    return ye.rename(columns={"spread_hi_bp": "printed_bp"}).reset_index(drop=True)
+    """SOFR minus the top of the range on every past year-end in the data,
+    with the trailing 60-day median of that spread known the day before
+    (base_bp) and the year-end premium over it (premium_bp).
+
+    The raw prints mix regimes: from 2020 to 2022 reserves were abundant and
+    every year-end printed near the bottom of the range. The premium over
+    the median removes the regime level, as the one-day model's target does,
+    so past premiums can be laid on today's median."""
+    ye = daily[daily["year_end"] == 1][["date", "spread_hi_bp", "base_bp"]]
+    ye = ye.rename(columns={"spread_hi_bp": "printed_bp"}).reset_index(drop=True)
+    ye["premium_bp"] = ye["printed_bp"] - ye["base_bp"]
+    return ye
 
 
 def verdict(res: dict) -> str | None:

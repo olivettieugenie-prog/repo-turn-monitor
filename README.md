@@ -109,7 +109,7 @@ The app forecasts turns weeks ahead, so the model is re-scored with the state ta
 
 | horizon | 90th pct coverage, raw | calibrated | 95th pct coverage, raw | calibrated |
 |---|---|---|---|---|
-| 1 day | 75% | 97.5% | 82.5% | 97.5% |
+| 1 day | 80% | 97.5% | 90% | 100% |
 | 5 days | 80% | 95% | 87.5% | 97.5% |
 | 10 days | 77.5% | 95% | 85% | 97.5% |
 | 15 days | 72.5% | 90% | 77.5% | 97.5% |
@@ -118,16 +118,18 @@ Calibration removes the under-coverage of the upper quantiles, and overshoots a 
 
 | type | horizon | n | raw | calibrated | used |
 |---|---|---|---|---|---|
-| month-end | 1 | 40 | 32.5% | 47.5% | calibrated |
+| month-end | 1 | 40 | 45.0% | 52.5% | calibrated |
 | month-end | 5 | 40 | 32.5% | 42.5% | calibrated |
 | month-end | 10 | 40 | 30.0% | 37.5% | calibrated |
 | month-end | 15 | 40 | 37.5% | 35.0% | raw |
-| quarter-end | 1 | 16 | 31.3% | 37.5% | calibrated |
+| quarter-end | 1 | 16 | 43.8% | 43.8% | raw |
 | quarter-end | 5 | 16 | 37.5% | 43.8% | calibrated |
 | quarter-end | 10 | 16 | 43.8% | 43.8% | raw |
-| quarter-end | 15 | 16 | 56.3% | 56.3% | raw |
+| quarter-end | 15 | 16 | 56.2% | 56.2% | raw |
 
 Where the shift does not bring the share closer to 50%, the raw median stays, and the app marks it with a dagger and states the bias next to the turn forecasts (`data/processed/turn_median_bias.csv`).
+
+The one-day fit also takes the last print, SOFR minus the top of the range on the forecast date, because on the eve of a turn the pressure is already visible in it (tested in the second pass, below). The other horizons keep the four inputs above.
 
 The app uses the calibrated quantiles at the horizon closest to the settlement days left until each turn (15 days for anything further out, since no longer horizon is scored), in the Next turns panel and for turn days in the calculator, and shows that horizon's walk-forward coverage beside each forecast.
 
@@ -168,11 +170,11 @@ On turn days the model also beats previous turn, 4.13 against 5.07 bp (p = 0.10)
 
 | type | h | n | model | naive | previous turn |
 |---|---|---|---|---|---|
-| month-end | 1 | 40 | 3.02 | 2.30 | 3.82 |
+| month-end | 1 | 40 | 2.21 | 2.30 | 3.82 |
 | month-end | 5 | 40 | 3.44 | 3.93 | 3.82 |
 | month-end | 10 | 40 | 3.51 | 3.18 | 3.82 |
 | month-end | 15 | 40 | 3.70 | 3.95 | 3.82 |
-| quarter-end | 1 | 16 | 3.11 | 4.00 | 4.44 |
+| quarter-end | 1 | 16 | 2.74 | 4.00 | 4.44 |
 | quarter-end | 5 | 16 | 3.49 | 5.69 | 4.44 |
 | quarter-end | 10 | 16 | 3.81 | 4.75 | 4.44 |
 | quarter-end | 15 | 16 | 4.16 | 4.81 | 4.44 |
@@ -181,14 +183,14 @@ On turn days the model also beats previous turn, 4.13 against 5.07 bp (p = 0.10)
 
 | type | h | pinball p90: calibrated / naive | at or below p90: calibrated / naive | naive two-sided 80% coverage |
 |---|---|---|---|---|
-| month-end | 1 | 1.14 / 0.81 | 98% / 78% | 73% |
-| month-end | 5 | 1.29 / 1.31 | 95% / 73% | 68% |
-| month-end | 10 | 1.36 / 1.05 | 95% / 80% | 75% |
-| month-end | 15 | 1.36 / 1.50 | 90% / 65% | 63% |
-| quarter-end | 1 | 1.18 / 1.59 | 94% / 50% | 38% |
+| month-end | 1 | 0.92 / 0.81 | 98% / 78% | 72% |
+| month-end | 5 | 1.29 / 1.31 | 95% / 75% | 70% |
+| month-end | 10 | 1.36 / 1.05 | 95% / 80% | 78% |
+| month-end | 15 | 1.36 / 1.50 | 90% / 65% | 62% |
+| quarter-end | 1 | 0.76 / 1.59 | 100% / 50% | 38% |
 | quarter-end | 5 | 1.30 / 2.25 | 100% / 50% | 44% |
 | quarter-end | 10 | 1.43 / 2.27 | 100% / 56% | 50% |
-| quarter-end | 15 | 1.33 / 2.02 | 94% / 63% | 56% |
+| quarter-end | 15 | 1.32 / 2.02 | 94% / 62% | 56% |
 
 Where the model loses to naive, plainly: one day ahead in 2020 and 2021, significantly (RMSE 2.01 against 0.95 bp in 2020, 1.10 against 0.72 in 2021), so its full-period gain over naive is not significant (p = 0.16) and it only wins clearly from 2024; on turn days one day ahead it ties naive; the forward path loses to naive on turn days at 2 and 10 days and everywhere at 20 days; and the turn median loses to naive on month-ends at short horizons, 3.02 against 2.30 bp at one day and 3.51 against 3.18 at ten. The naive range also has lower pinball loss on month-ends at 1 and 10 days, though it covers only 73% to 80% at its 90th percentile where the calibrated range covers 95% to 98%. On quarter-ends the calibrated quantiles beat naive at every horizon on both the median and the range. In the app, every comparison table in the Model section starts with the naive row, and a caption under Next turns says whether the calibrated range beats the naive one at the first turn's horizon.
 
@@ -318,7 +320,7 @@ Quarter-ends:
 
 | h | line | held | mean cushion bp | mean overshoot bp | worst overshoot bp | mean cushion $/bn | mean overshoot $/bn |
 |---|---|---|---|---|---|---|---|
-| 1 | model | 15/16 | 11.4 | 0.04 | 0.7 (30 Jun 2025) | 5,501 | 12 |
+| 1 | model | 16/16 | 7.6 | 0.00 | 0.0 | 3,623 | 0 |
 | 1 | naive | 8/16 | 1.1 | 1.64 | 10.0 (30 Sep 2024) | 531 | 606 |
 | 5 | model | 16/16 | 13.0 | 0.00 | 0.0 | 6,236 | 0 |
 | 5 | naive | 8/16 | 1.8 | 2.31 | 9.3 (30 Jun 2025) | 825 | 804 |
@@ -331,7 +333,7 @@ Month-ends:
 
 | h | line | held | mean cushion bp | mean overshoot bp | worst overshoot bp | mean cushion $/bn | mean overshoot $/bn |
 |---|---|---|---|---|---|---|---|
-| 1 | model | 39/40 | 7.3 | 0.46 | 18.3 (31 Oct 2025) | 4,484 | 381 |
+| 1 | model | 39/40 | 8.0 | 0.14 | 5.5 (31 Oct 2025) | 4,919 | 114 |
 | 1 | naive | 31/40 | 1.7 | 0.70 | 12.7 (31 Oct 2025) | 1,147 | 383 |
 | 5 | model | 38/40 | 7.9 | 0.56 | 22.2 (31 Oct 2025) | 4,650 | 465 |
 | 5 | naive | 29/40 | 2.3 | 1.21 | 14.0 (31 Oct 2025) | 1,442 | 782 |
@@ -340,7 +342,7 @@ Month-ends:
 | 15 | model | 36/40 | 7.1 | 0.72 | 23.8 (31 Oct 2025) | 4,388 | 593 |
 | 15 | naive | 26/40 | 1.6 | 1.49 | 26.6 (31 Oct 2025) | 1,075 | 1,088 |
 
-On quarter-ends the model's line failed 2 times in 64 forecasts, never by more than 0.7 bp; the naive line failed 29 times, by up to 12.0 bp. The price of that safety is the cushion, 12.9 bp on average against 1.6 bp: the model's line is a conservative budget, not a tight quote. On month-ends both lines miss 31 October 2025, a Friday turn, when SOFR printed 18.3 bp above the model's line and 12.7 bp above the naive one at h = 1.
+On quarter-ends the model's line failed once in 64 forecasts, by 0.5 bp; the naive line failed 29 times, by up to 12.0 bp. The price of that safety is the cushion, 12.0 bp on average against 1.6 bp: the model's line is a conservative budget, not a tight quote. On month-ends both lines miss 31 October 2025, a Friday turn. At h = 1 SOFR printed 5.5 bp above the model's line and 12.7 bp above the naive one; before the one-day fit took the last print (December 2026, below), the model's miss was 18.3 bp.
 
 This is not a P&L. Public data has no term repo quotes, so there is no rate at which the turn could actually have been locked. SOFR is a benchmark, a volume-weighted median, not a dealable rate: a desk's own level differs by collateral and counterparty.
 
@@ -360,6 +362,39 @@ The catch is the turns. Since 2024 all 33 out-of-sample turn days fall in the lo
 
 A level-specific interval (past errors of the same level only) was also tested. It was narrower, 2.43 against 3.79 bp, but covered 68% of outcomes against 77% for the current interval, and its interval score was no better (7.50 against 7.33). So the interval stays as it is.
 
+## Second pass (11 December 2026)
+
+Every idea below was backtested walk-forward on the live daily table (2,170 days to 9 December 2026) before anything changed in the app. Scripts and outputs stay out of the main pipeline unless adopted.
+
+**Adopted: the last print in the one-day turn fit.** The turn model was given three candidate inputs known on the forecast date: SOFR minus the top of the range that day (`last_spread`), the 99th percentile of SOFR trades that day, and calendar flags for foreign banks' reporting dates. Paired pinball-loss tests against the current four-input model, calibrated, on the same turns (negative: the new input helps):
+
+| h | month-end q50 | q90 | q95 | quarter-end q50 | q90 | q95 |
+|---|---|---|---|---|---|---|
+| 1 | −0.48 (p 0.035) | −0.18 (0.51) | −0.29 (0.004) | −0.25 (0.34) | −0.42 (<0.001) | +0.19 (0.15) |
+| 5 | −0.15 (0.37) | −0.10 (0.74) | −0.13 (0.24) | +0.10 (0.75) | +0.14 (0.35) | +0.32 (0.07) |
+| 10 | −0.21 (0.14) | −0.38 (0.005) | −0.17 (0.40) | +0.21 (0.45) | −0.52 (0.010) | −0.51 (<0.001) |
+| 15 | −0.19 (0.23) | +0.13 (0.33) | +0.08 (0.67) | −0.17 (0.56) | −0.20 (0.37) | +0.19 (0.21) |
+
+At one day it helps clearly; at 5 and 15 days it does not, and 10 days alone is not a pattern, so only the one-day fit uses it (`turn_quantiles.HORIZON_EXTRA`). One-day median error on month-ends falls from 3.02 to 2.21 bp and now beats naive (2.30). The one-day 90% line on 31 October 2025 rises from +3.7 to +16.5 bp against a print of +22. The app's "what moves the line" caption shows each input's contribution against an average past turn.
+
+**Not adopted: foreign banks' reporting dates.** Canadian banks close their fiscal year on 31 October and their quarters on the last day of January, April and July. Since 2023 the October month-end ranked first of the eight non-quarter month-ends in 2023, 2024 and 2025 and second in 2026. As inputs they did not help: an October flag in the turn model left month-end pinball loss flat on average (q90 1.30 against 1.27 bp) and cut 15-day coverage to 83%; a flag for all four Canadian quarter-ends was worse at the median and the 90th percentile and level at the 95th. In the one-day LASSO, R² against AR(1) moved from +0.048 to +0.047 (October) and +0.047 (all four). With one October turn a year, a flag has five or six observations to learn from; the October pattern is real in the data but too thin to fit.
+
+**Not adopted, reported: training window.** The one-day model was refitted with rolling windows of 125, 200, 250, 300, 375, 500, 750 and 1,000 days and an expanding window, scored on the same 1,635 days from May 2020:
+
+| window | RMSE, bp | vs 500: DM p, all days | 2024+ | turn days, RMSE |
+|---|---|---|---|---|
+| 250 | 1.87 | 0.001 | 0.74 | 3.24 |
+| 375 | 1.90 | 0.001 | 0.20 | 3.58 |
+| 500 | 1.96 | — | — | 4.10 |
+| 750 | 2.01 | | | 4.52 |
+| expanding | 2.12 | | | 5.38 |
+
+Shorter windows win over the full sample, but the gain comes from 2020 and 2021, when the 500-day window still held the scarce-reserve regime of 2019 (2020: 1.38 against 2.01 bp). From 2024 there is no significant difference (p = 0.74 at 250, 0.20 at 375). 125 and 200 days do worse than 500 from 2024 (p = 0.06 for both). A rule that picks, each day, the window with the lowest error over the previous 250 days (past errors only) chose 250 or 375 on 93% of days and 500 on 7%, and beat the fixed 500 overall (p = 0.001) but not from 2024 (p = 0.36). So 500 is not the best window, but nothing beats it in the current regime; changing it would move every number in this README for a gain the current regime does not show. The finding is that a shorter memory recovers faster after a regime break.
+
+**Not adopted: more calendar flags in the one-day LASSO.** Last three settlement days before a month-end (R² against AR(1) +0.048 to +0.062), business days 2 to 7 of the month (+0.052), days 18 to 24 (GSE cash window, +0.046), tax-date mid-month settlements (+0.050), all together +0.067. The pre-month-end flag is the only one picked in most refits (54%), and no gain is tested significant here; it is listed as a candidate, not adopted.
+
+**Year-end history, re-based.** The year-end still has no model (8 observations). The hero card and the forward calendar now show past year-ends as a premium over their own trailing 60-day median, laid on today's median, instead of raw prints that mix the abundant-reserve years (2020 to 2022 all printed at −18 to −20 bp) with the scarce ones. Premiums: −2 to +55 bp over eight years, +6, +16 and +17 for the last three.
+
 ## Extensions left out for lack of time
 
 The model forecasts the *size* of the deviation, and that is thrown away by a binary overnight decision. It should matter for the term choice, whether to lend overnight or out to a week or a month, where a few basis points compound over the term. Testing that needs term repo rates, which are not in the free sources used here.
@@ -369,6 +404,8 @@ Robust loss, Huber for instance, is the cleaner fix for the 2019 outlier than a 
 September 2019 is in the data but not in the backtest. The model needs 500 training days, so its first forecast is 20 May 2020 and the stress episodes of September 2019 and March 2020 fall inside the training window. They are documented as case studies rather than scored as forecasts. Shortening the training window would bring them in, at the cost of fitting the early model on a few hundred days.
 
 ## Status
+
+Done (11 December 2026): second pass, above: the last print in the one-day turn fit, year-end history re-based, the inputs behind each turn line; window length and foreign reporting dates tested and not adopted.
 
 Done (December 2026): three pages with the answer first; forward-path archive with backfill; issue time checked against print time; a confidence level from model disagreement, backtested and kept as a documented result (it does not help on turns).
 
