@@ -1660,6 +1660,115 @@ FR.update({
 })
 
 
+# Second UI pass after the reference site (16 Dec 2026): header eyebrow,
+# page leads, chips and error-vs-naive box in the answer column, run status
+# card, forward-calendar toolbar, legend chips and table, D+n badges, footer
+# disclaimer.
+EN.update({
+    "eyebrow": "US repo · SOFR · every business day",
+    "lead_forecast": ("Every business day, before SOFR prints, the model forecasts the next print "
+                      "and the coming turns, then scores each call once the print is out."),
+    "lead_track": "Every live forecast, scored against the print, in public.",
+    "lead_research": "The backtests behind the model: what it explains, what it beats, what it misses.",
+    "chip_model": "LASSO",
+    "chip_next": "next print",
+    "chip_turn": "calibrated p90",
+    "chip_hist": "history",
+    "gain_title": "Mean error",
+    "gain_unit": "bp",
+    "gain_naive": "Naive: {nv} bp · {g}% less error",
+    "gain_naive_worse": "Naive: {nv} bp · {g}% more error",
+    "gain_days": "over {m} scored days · bias {b} bp, printed minus forecast",
+    "status_title": "Run status · {k}/{n}",
+    "status_rates": "Rates received",
+    "status_rates_d": "SOFR and EFFR to {date}",
+    "status_bal": "Balances received",
+    "status_bal_d": "ON RRP to {rrp} · TGA to {tga}",
+    "status_issued": "Forecast issued",
+    "status_issued_d": "{run} for {target}",
+    "status_issued_none": "no live forecast yet",
+    "status_scored": "Last call scored",
+    "status_scored_d": "{date}: printed {p} bp, forecast {f} bp",
+    "status_scored_none": "awaiting the first print",
+    "fwd_run": "Run",
+    "fwd_run_latest": "Latest · as of {date}",
+    "fwd_run_past": "As of {date}",
+    "fwd_ranges": "Turn ranges (p50–p95)",
+    "fwd_printed": "printed",
+    "fwd_ye_leg": "year-end: history",
+    "fwd_top_leg": "top of range",
+    "fwd_c_day": "Day",
+    "fwd_c_date": "Date",
+    "fwd_c_type": "Type",
+    "fwd_c_fc": "Forecast, bp",
+    "fwd_c_q90": "90% line, bp",
+    "fwd_c_sofr": "SOFR, %",
+    "fwd_c_real": "Printed, bp",
+    "fwd_c_err": "Error, bp",
+    "fwd_tbl_cap": ("bp vs top of the target range. Turn days show the calibrated median and 90% "
+                    "line, ordinary days the AR path. Error is printed minus forecast. "
+                    "Mean absolute error over {m} printed days: {e} bp."),
+    "fwd_tbl_cap_none": ("bp vs top of the target range. Turn days show the calibrated median and "
+                         "90% line, ordinary days the AR path. Pick an earlier run to see it scored."),
+    "day_badge": "D+{d}",
+    "disclaimer": ("Student project, emlyon business school. These forecasts are not "
+                   "investment advice."),
+})
+
+FR.update({
+    "eyebrow": "Repo américain · SOFR · chaque jour ouvré",
+    "lead_forecast": ("Chaque jour ouvré, avant la publication du SOFR, le modèle prévoit la "
+                      "prochaine publication et les prochaines échéances, puis note chaque "
+                      "prévision dès que le taux est publié."),
+    "lead_track": "Chaque prévision en direct, notée face au taux publié, en public.",
+    "lead_research": "Les backtests derrière le modèle : ce qu'il explique, ce qu'il bat, ce qu'il rate.",
+    "chip_model": "LASSO",
+    "chip_next": "prochaine publication",
+    "chip_turn": "p90 calibré",
+    "chip_hist": "historique",
+    "gain_title": "Erreur moyenne",
+    "gain_unit": "pb",
+    "gain_naive": "Naïf : {nv} pb · {g} % d'erreur en moins",
+    "gain_naive_worse": "Naïf : {nv} pb · {g} % d'erreur en plus",
+    "gain_days": "sur {m} jours notés · biais {b} pb, publié moins prévu",
+    "status_title": "État de la mise à jour · {k}/{n}",
+    "status_rates": "Taux reçus",
+    "status_rates_d": "SOFR et EFFR au {date}",
+    "status_bal": "Soldes reçus",
+    "status_bal_d": "ON RRP au {rrp} · TGA au {tga}",
+    "status_issued": "Prévision émise",
+    "status_issued_d": "{run} pour le {target}",
+    "status_issued_none": "pas encore de prévision en direct",
+    "status_scored": "Dernière prévision notée",
+    "status_scored_d": "{date} : publié {p} pb, prévu {f} pb",
+    "status_scored_none": "en attente de la première publication",
+    "fwd_run": "Exécution",
+    "fwd_run_latest": "Dernière · au {date}",
+    "fwd_run_past": "Au {date}",
+    "fwd_ranges": "Fourchettes des échéances (p50–p95)",
+    "fwd_printed": "publié",
+    "fwd_ye_leg": "fin d'année : historique",
+    "fwd_top_leg": "haut de la fourchette",
+    "fwd_c_day": "Jour",
+    "fwd_c_date": "Date",
+    "fwd_c_type": "Type",
+    "fwd_c_fc": "Prévu, pb",
+    "fwd_c_q90": "Ligne à 90 %, pb",
+    "fwd_c_sofr": "SOFR, %",
+    "fwd_c_real": "Publié, pb",
+    "fwd_c_err": "Erreur, pb",
+    "fwd_tbl_cap": ("pb vs haut de la fourchette cible. Les échéances montrent la médiane et la "
+                    "ligne à 90 % calibrées, les jours ordinaires la trajectoire AR. Erreur = "
+                    "publié moins prévu. Erreur absolue moyenne sur {m} jours publiés : {e} pb."),
+    "fwd_tbl_cap_none": ("pb vs haut de la fourchette cible. Les échéances montrent la médiane et "
+                         "la ligne à 90 % calibrées, les jours ordinaires la trajectoire AR. "
+                         "Choisissez une exécution passée pour la voir notée."),
+    "day_badge": "J+{d}",
+    "disclaimer": ("Projet étudiant, emlyon business school. Ces prévisions ne constituent pas "
+                   "un conseil d'investissement."),
+})
+
+
 def _fr_typography(s: str) -> str:
     s = re.sub(r" ([:;?!%])", NNBSP + r"\1", s)
     return re.sub(r"(\d) (pb\b)", r"\1" + NBSP + r"\2", s)
