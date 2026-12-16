@@ -175,11 +175,61 @@ def turn_cards_html(cards: list[dict], lang: str) -> str:
             else:
                 value = s["card_hist"].format(v=num(c["hist_bp"], 0, lang, sign=True))
             foot = s["card_awaiting"]
+        badge = (f'<span class="badge">{html.escape(s["day_badge"].format(d=c["days"]))}</span>'
+                 if c.get("days") is not None else "")
         out.append(
             f'<div class="turn-card{" past" if c.get("printed_bp") is not None else ""}" role="listitem">'
-            f'<div class="t-label">{html.escape(kind + (" · " + when if when else ""))}</div>'
+            f'<div class="t-label">{badge}{html.escape(kind + (" · " + when if when else ""))}</div>'
             f'<div class="t-head">{html.escape(head)}</div>'
             f'<div class="t-line">{html.escape(value)}</div>'
             f'<div class="t-foot {cls}">{html.escape(foot)}</div></div>')
     return (f'<div class="turn-cards" role="list" aria-label="{html.escape(s["cards_aria"])}">'
             f'{"".join(out)}</div>')
+
+
+# ------------------------------------------------- second UI pass (Dec 2026)
+# Small HTML pieces taken from the reference site's layout: an eyebrow over
+# the title, a lead line per page, chips, legend chips above a chart, a
+# nested error box and a run status list. All colours are CSS variables.
+def eyebrow_html(text: str) -> str:
+    return f'<p class="eyebrow">{html.escape(text)}</p>'
+
+
+def lead_html(text: str) -> str:
+    return f'<p class="lead">{html.escape(text)}</p>'
+
+
+def chips_html(labels: list[str]) -> str:
+    cells = "".join(f'<span class="chip">{html.escape(x)}</span>' for x in labels)
+    return f'<div class="chips">{cells}</div>'
+
+
+def legend_html(items: list[tuple[str, str, str]], aria: str = "") -> str:
+    """Legend chips above a chart. Each item is (label, colour, mark) with mark
+    one of line, dash, dot, diamond, band. The mark shape repeats the chart's,
+    so a series is not told apart by colour alone."""
+    out = []
+    for label, colour, mark in items:
+        out.append(f'<span class="lg"><span class="lg-mark lg-{mark}" style="--c:{colour}"></span>'
+                   f'{html.escape(label)}</span>')
+    return f'<div class="legend" role="list" aria-label="{html.escape(aria)}">{"".join(out)}</div>'
+
+
+def gain_html(title: str, value: str, unit: str, line: str, foot: str, better: bool) -> str:
+    """The nested error box of the answer column: our mean error, big, and the
+    naive benchmark with the gain under it. The sign is in the words."""
+    cls = "up" if better else "down"
+    return (f'<div class="gain-box"><div class="g-title">{html.escape(title)}</div>'
+            f'<div class="g-value">{html.escape(value)}<span class="g-unit">{html.escape(unit)}</span></div>'
+            f'<div class="g-line {cls}">{html.escape(line)}</div>'
+            f'<div class="g-foot">{html.escape(foot)}</div></div>')
+
+
+def status_html(steps: list[dict]) -> str:
+    """Run status: one row per step with a dot, a label and a detail line.
+    A done step has a filled dot, a pending one a hollow dot."""
+    rows = "".join(
+        f'<li class="{"ok" if s["ok"] else "wait"}"><span class="dot" aria-hidden="true"></span>'
+        f'<span class="s-label">{html.escape(s["label"])}</span>'
+        f'<span class="s-detail">{html.escape(s["detail"])}</span></li>' for s in steps)
+    return f'<ul class="status">{rows}</ul>'

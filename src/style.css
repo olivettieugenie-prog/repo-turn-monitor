@@ -6,7 +6,7 @@
 /* Tighter page: less top padding, smaller gaps between blocks. */
 .block-container,
 [data-testid="stMainBlockContainer"] {
-  padding-top: 3.2rem;
+  padding-top: 4.2rem;
   padding-bottom: 2rem;
   max-width: 1680px;
 }
@@ -108,3 +108,94 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
   .stApp [id] { scroll-margin-top: 8.5rem; }   /* the links wrap to two lines */
   .navbar { gap: 0.2rem 0.8rem; font-size: 12.5px; }
 }
+
+/* ---------------------------------------------------------------------
+   Second UI pass after the reference site (16 Dec 2026). Same palette:
+   every colour below is a variable from the active design.
+   --------------------------------------------------------------------- */
+
+/* Header: a small uppercase eyebrow over a larger title, then the status
+   line with a dot, as the reference site's "site updated" line. */
+.eyebrow {
+  margin: 0 0 0.1rem; font-size: 11px; font-weight: 600; letter-spacing: 0.14em;
+  text-transform: uppercase; color: var(--muted);
+}
+.st-key-page_head h1 { font-size: 1.95rem !important; font-weight: 700; letter-spacing: -0.01em; }
+.lead { margin: 0.1rem 0 0.35rem; font-size: 15px; line-height: 1.5; color: var(--muted); max-width: 70ch; }
+
+/* Panels: surface-coloured cards with a rounded border; charts sit in a
+   darker well inside them. */
+.st-key-hero_print, .st-key-hero_rec, .st-key-hero_turn, .st-key-hero_status,
+.st-key-fwd_panel, .st-key-turns_panel, .st-key-calc_panel, .st-key-track_panel,
+.st-key-evo_panel, .st-key-daytype_panel, .st-key-hz_panel {
+  background: var(--surface); border-radius: 10px;
+}
+.st-key-fwd_panel [data-testid="stVegaLiteChart"],
+.st-key-track_panel [data-testid="stVegaLiteChart"],
+.st-key-evo_panel [data-testid="stVegaLiteChart"],
+.st-key-hz_panel [data-testid="stVegaLiteChart"] {
+  background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 0.5rem 0.4rem 0.2rem;
+}
+
+/* Answer column: the big number in a light weight, as on the reference
+   site, with small chips under the label. */
+.st-key-hero_print [data-testid="stMetricValue"],
+.st-key-hero_print [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p,
+.st-key-hero_turn [data-testid="stMetricValue"],
+.st-key-hero_turn [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
+  font-size: 2.5rem; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1;
+}
+.st-key-hero_turn [data-testid="stMetricValue"],
+.st-key-hero_turn [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p { font-size: 2rem; }
+.st-key-hero_rec [data-testid="stMetricValue"],
+.st-key-hero_rec [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
+  font-size: 1.7rem; font-weight: 400;
+}
+.chips { display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0 0 0.1rem; }
+.chip {
+  font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase;
+  color: var(--muted); border: 1px solid var(--grid); border-radius: 4px; padding: 0.05rem 0.35rem;
+}
+
+/* Nested error box: our error big, the naive benchmark and the gain under it. */
+.gain-box {
+  background: var(--bg); border: 1px solid var(--grid); border-radius: 8px;
+  padding: 0.55rem 0.75rem; margin: 0.2rem 0 0.1rem;
+}
+.gain-box .g-title { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.gain-box .g-value { font-size: 1.6rem; font-weight: 600; color: var(--ink); line-height: 1.25; }
+.gain-box .g-unit { font-size: 12px; font-weight: 400; color: var(--muted); margin-left: 0.3rem; }
+.gain-box .g-line { font-size: 13px; font-weight: 600; }
+.gain-box .g-foot { font-size: 12px; color: var(--muted); }
+
+/* Run status: a dot per step, filled when done, hollow while pending. */
+.status { list-style: none; margin: 0.1rem 0 0; padding: 0; }
+.status li { display: grid; grid-template-columns: 0.9rem 1fr; column-gap: 0.3rem; padding: 0.2rem 0; }
+.status .dot { width: 7px; height: 7px; border-radius: 50%; margin-top: 0.42rem; background: var(--up); }
+.status li.wait .dot { background: transparent; border: 1.5px solid var(--muted); }
+.status .s-label { font-size: 13px; font-weight: 600; color: var(--ink); }
+.status .s-detail { grid-column: 2; font-size: 12px; color: var(--muted); }
+
+/* Legend chips above a chart: the mark repeats the series' shape. */
+.legend { display: flex; flex-wrap: wrap; gap: 0.3rem 0.9rem; margin: 0.1rem 0 0.25rem; font-size: 12.5px; font-weight: 500; color: var(--ink); }
+.lg { display: inline-flex; align-items: center; gap: 0.4rem; white-space: nowrap; }
+.lg-mark { display: inline-block; width: 16px; height: 0; border-top: 2px solid var(--c); }
+.lg-dash { border-top-style: dashed; }
+.lg-dot { width: 8px; height: 8px; border: 0; border-radius: 50%; background: var(--c); }
+.lg-diamond { width: 8px; height: 8px; border: 2px solid var(--c); transform: rotate(45deg); }
+.lg-band { width: 14px; height: 9px; border: 0; border-radius: 2px; background: var(--c); opacity: 0.45; }
+
+/* D+n badge on the upcoming turn cards. */
+.badge {
+  display: inline-block; margin-right: 0.4rem; padding: 0 0.35rem; border-radius: 4px;
+  font-size: 11px; font-weight: 700; color: var(--ink); background: var(--grid);
+}
+
+.disclaimer { font-size: 12px; color: var(--muted); }
+
+/* Track record KPI row: one tile per figure, as the reference site's
+   performance tiles. */
+.st-key-trk_kpis [data-testid="stColumn"] {
+  background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 0.5rem 0.75rem;
+}
+.st-key-fwd_panel h3 { margin-bottom: 0.35rem !important; }
