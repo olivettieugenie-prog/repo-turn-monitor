@@ -211,5 +211,16 @@ class CutoffScarcityTest(unittest.TestCase):
         self.assertEqual(rc.cutoff_scarcity(d, missing), {"rrp_bn_lag1": 99.0, "tga_bn_lag1": 999.0})
 
 
+class CalendarFreshnessTest(unittest.TestCase):
+    """data/fomc_meetings.csv is kept by hand. Fail early enough to add the
+    next year's meetings in time. (A missing rate-table row after a decision
+    is caught live: forecast_next.py flags the target range_unconfirmed.)"""
+
+    def test_fomc_calendar_runs_six_months_ahead(self):
+        m = pd.read_csv(ROOT / "data" / "fomc_meetings.csv", parse_dates=["meeting_end"])
+        self.assertGreater(m["meeting_end"].max(), pd.Timestamp.today() + pd.Timedelta(days=180),
+                           "add the next FOMC meetings to data/fomc_meetings.csv")
+
+
 if __name__ == "__main__":
     unittest.main()

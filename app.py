@@ -21,31 +21,13 @@ numbers) stay in Vega's default English format: st.altair_chart exposes no
 locale setting, and the only alternative is rewriting every label by
 expression. Axis titles, tooltips and in-chart labels are translated.
 
-Layout. Three pages in the top navigation (st.navigation), after the
-reference forecasting sites that lead with the answer and keep the scoring
-apart. Each visit runs only its own page: Forecast (the next print, the next turn and
-the live record in one row, turn cards, the forward calendar, the turns table
-and the term-or-roll calculator), Track record (the next-day log scored every
-day, how one turn's forecast moved run after run, and the live record by
-horizon from data/live/forward_archive.csv) and Research (the backtests).
-
-Declutter pass (16 Dec 2026): each page answers one question with about four
-elements above the fold. Forecast: next print, next turn, forward chart, turn
-cards, then the term-or-roll calculator. Track record: KPI tiles and the daily
-log, the last turn scored and how its forecast moved, the record by horizon.
-Everything else (turns table, notes, analogs, past year-ends, market strip,
-day-type errors) moved to Research, where tables fold under "Show tables".
-The eyebrow, page leads, chips, run picker, table under the chart and the
-CSV button grid were removed; every table keeps its own download icon.
-
-Second UI pass (16 Dec 2026), after the reference site's rebuilt app: an
-eyebrow and a lead line per page, chips and a nested error-vs-naive box in
-the answer column, a folded run status card, a toolbar on the forward chart
-(pick an earlier run from the archive to lay it against the prints; turn
-ranges on or off), legend chips, a hover rule and a table under the chart,
-D+n badges on the turn cards, KPI tiles on Track record, page icons, and a
-disclaimer in the footer. Same palette; no sidebar, splines, gradient fills
-or confidence label, which were rejected earlier.
+Layout. Three pages in the top navigation (st.navigation); each visit runs
+only its own page. Forecast answers "what will the next print and the next
+turn cost": the answer column, the forward chart, turn cards and the
+term-or-roll calculator. Track record answers "can I trust it": the live log
+scored in published SOFR and in the model's own target, how one turn's
+forecast moved run after run, and the record by horizon. Research holds the
+backtests, opening on the turn benchmark table.
 
 Run locally:  streamlit run app.py
 """
@@ -301,7 +283,7 @@ def forward_panel() -> None:
     a muted context line from the AR decay, faded beyond five days where the
     model's gain over AR(1) is about zero.
 
-    After the reference site: a toolbar (which run, turn ranges on or off),
+    A toolbar (which run, turn ranges on or off),
     legend chips above the chart, a hover rule, and a table under the chart.
     An earlier run from the archive shows its path with the prints so far."""
     with st.container(border=True, key="fwd_panel"):
@@ -511,7 +493,7 @@ def hero_column() -> None:
 
 
 def run_status() -> None:
-    """The reference site's "forecast steps" card, for this job: did the rates
+    """Run status for this job: did the rates
     and balances arrive, is a forecast out for a print still to come, and was
     the last call scored. Folded by default; the label carries the count."""
     rates = pd.Timestamp(daily["date"].max())
@@ -599,7 +581,7 @@ PERIODS = {"p7": 7, "p30": 30, "all": None}
 
 def track_panel() -> None:
     """Today's call, then the live log scored every day with the same columns
-    as the reference sites: error against naive, hit rate with its interval,
+    with error against naive, hit rate with its interval,
     and issue time against print time."""
     with st.container(border=True, key="track_panel"):
         st.subheader(T["track_title"], anchor="track")
@@ -999,8 +981,8 @@ def calc_panel() -> None:
         st.caption(T["calc_note_short"].format(**CALC_NOTE_ARGS))
 
 
-# Three pages, each rendering only its own content, after the reference
-# forecasting site: st.navigation runs one page function per visit, so the
+# Three pages, each rendering only its own content: st.navigation runs one
+# page function per visit, so the
 # Forecast page does not compute the backtest charts and vice versa.
 def forecast_page() -> None:
     """The answer column on the left beside the forward calendar, then the

@@ -326,7 +326,7 @@ EN: dict[str, object] = {
         "median was at or above the print on {c50}% of them, the 90th "
         "percentile on {c90}% and the 95th on {c95}%."
     ),
-    "turn_none": "No turn left before year-end 2026.",
+    "turn_none": "No turn left within the settlement calendar the app covers.",
     "turn_ye": (
         "No model: only {n} year-ends since 2018, too few to fit. The analogs "
         "below are history only."
@@ -975,7 +975,7 @@ FR: dict[str, object] = {
         "médiane était au-dessus ou au niveau du taux fixé dans {c50} % des "
         "cas, le 90e centile dans {c90} % et le 95e dans {c95} %."
     ),
-    "turn_none": "Plus aucune échéance avant la fin de l'année 2026.",
+    "turn_none": "Plus aucune échéance dans le calendrier de règlement couvert par l'application.",
     "turn_ye": (
         "Pas de modèle : seulement {n} fins d'année depuis 2018, trop peu pour "
         "une estimation. Les analogues ci-dessous sont donnés à titre "
@@ -1389,13 +1389,7 @@ EN.update({
     "trk_k_hit": "Inside the 80% range",
     "trk_k_hit_cap": "95% interval {lo}–{hi}%",
     "trk_k_mae": "Mean error, bp",
-    "trk_k_mae_cap": "AR(1) {a} · naive {nv}",
-    "trk_k_gain": "Gain vs naive",
-    "trk_k_gain_cap": "share of the naive error removed",
     "trk_k_time": "Issued before the print",
-    "trk_k_time_cap": "inputs stop at the as-of date",
-    "trk_k_bias": "Bias, bp",
-    "trk_k_bias_cap": "printed minus forecast; naive {nv}",
     "dt_title": "When is the model wrong?",
     "dt_intro": (
         "One-day forecasts from the walk-forward backtest, grouped by the kind of "
@@ -1421,7 +1415,6 @@ EN.update({
         "deviation carried forward."
     ),
     "tr_issued": "issued (New York)",
-    "tr_before": "before print",
     "tr_ar1": "AR(1), bp",
     "evo_title": "How the forecast for one turn moved",
     "evo_pick": "Turn",
@@ -1544,13 +1537,7 @@ FR.update({
     "trk_k_hit": "Dans la fourchette à 80 %",
     "trk_k_hit_cap": "intervalle à 95 % {lo}–{hi} %",
     "trk_k_mae": "Erreur moyenne, pb",
-    "trk_k_mae_cap": "AR(1) {a} · naïf {nv}",
-    "trk_k_gain": "Gain vs naïf",
-    "trk_k_gain_cap": "part de l'erreur naïve supprimée",
     "trk_k_time": "Émise avant publication",
-    "trk_k_time_cap": "les données s'arrêtent à la date de calcul",
-    "trk_k_bias": "Biais, pb",
-    "trk_k_bias_cap": "publié moins prévu ; naïf {nv}",
     "dt_title": "Quand le modèle se trompe-t-il ?",
     "dt_intro": (
         "Prévisions à un jour du backtest glissant, groupées par type de jour "
@@ -1576,7 +1563,6 @@ FR.update({
         "dernier écart connu reconduit."
     ),
     "tr_issued": "émise (New York)",
-    "tr_before": "avant publication",
     "tr_ar1": "AR(1), pb",
     "evo_title": "Comment la prévision d'une échéance a évolué",
     "evo_pick": "Échéance",
@@ -1661,26 +1647,9 @@ FR.update({
 })
 
 
-# Second UI pass after the reference site (16 Dec 2026): header eyebrow,
-# page leads, chips and error-vs-naive box in the answer column, run status
-# card, forward-calendar toolbar, legend chips and table, D+n badges, footer
-# disclaimer.
+# Run status, forward-calendar toolbar, legend chips and table, D+n badges,
+# footer disclaimer.
 EN.update({
-    "eyebrow": "US repo · SOFR · weekday job",
-    "lead_forecast": ("A scheduled weekday job forecasts the next SOFR print and the turns up to "
-                      "15 settlement days ahead, before publication, then scores each call. Runs "
-                      "often land after the trading day: a forecast of the published rate, not a "
-                      "morning signal."),
-    "lead_track": "Every live forecast, scored against the print, in public.",
-    "lead_research": "The backtests behind the model: what it explains, what it beats, what it misses.",
-    "chip_model": "LASSO",
-    "chip_next": "next print",
-    "chip_turn": "calibrated p90",
-    "chip_hist": "history",
-    "gain_title": "Mean error",
-    "gain_unit": "bp",
-    "gain_naive": "Naive: {nv} bp · {g}% less error",
-    "gain_naive_worse": "Naive: {nv} bp · {g}% more error",
     "gain_days": "over {m} scored days · bias {b} bp, printed minus forecast",
     "status_title": "Run status · {k}/{n}",
     "status_rates": "Rates received",
@@ -1719,21 +1688,6 @@ EN.update({
 })
 
 FR.update({
-    "eyebrow": "Repo américain · SOFR · tâche en semaine",
-    "lead_forecast": ("Une tâche programmée en semaine prévoit la prochaine publication du SOFR et "
-                      "les échéances jusqu'à 15 jours de règlement, avant publication, puis note "
-                      "chaque prévision. Le calcul tombe souvent après la séance : une prévision "
-                      "du taux publié, pas un signal du matin."),
-    "lead_track": "Chaque prévision en direct, notée face au taux publié, en public.",
-    "lead_research": "Les backtests derrière le modèle : ce qu'il explique, ce qu'il bat, ce qu'il rate.",
-    "chip_model": "LASSO",
-    "chip_next": "prochaine publication",
-    "chip_turn": "p90 calibré",
-    "chip_hist": "historique",
-    "gain_title": "Erreur moyenne",
-    "gain_unit": "pb",
-    "gain_naive": "Naïf : {nv} pb · {g} % d'erreur en moins",
-    "gain_naive_worse": "Naïf : {nv} pb · {g} % d'erreur en plus",
     "gain_days": "sur {m} jours notés · biais {b} pb, publié moins prévu",
     "status_title": "État de la mise à jour · {k}/{n}",
     "status_rates": "Taux reçus",
@@ -1794,7 +1748,6 @@ EN.update({
     "show_tables": "Show tables",
     "ye_hist_title": "Past year-ends: history, not a forecast",
     "desk_notes_title": "Desk notes: morning note and client note",
-    "trk_bias_short": "bias {b}",
 })
 FR.update({
     "hero_rec_line": "{k}/{n} dans la fourchette à 80 % depuis le {start} · [Suivi](./track)",
@@ -1802,7 +1755,6 @@ FR.update({
     "show_tables": "Voir les tableaux",
     "ye_hist_title": "Fins d'année passées : historique, pas une prévision",
     "desk_notes_title": "Notes du desk : note du matin et note client",
-    "trk_bias_short": "biais {b}",
 })
 
 

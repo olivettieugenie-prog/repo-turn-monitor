@@ -148,12 +148,6 @@ def final_coefs(t: pd.DataFrame, features: list[str] = FEATURES) -> pd.DataFrame
     return pd.DataFrame(rows)
 
 
-def predict_coefs(coefs: pd.DataFrame, x: dict) -> list[float]:
-    """Evaluate exported coefficients for one turn; no scikit-learn needed."""
-    q = [float(r["intercept"] + sum(r[f] * x[f] for f in FEATURES)) for _, r in coefs.iterrows()]
-    return list(np.maximum.accumulate(q))
-
-
 HORIZONS = (1, 5, 10, 15)
 MIN_CAL = 12
 

@@ -191,23 +191,7 @@ def turn_cards_html(cards: list[dict], lang: str) -> str:
             f'{"".join(out)}</div>')
 
 
-# ------------------------------------------------- second UI pass (Dec 2026)
-# Small HTML pieces taken from the reference site's layout: an eyebrow over
-# the title, a lead line per page, chips, legend chips above a chart, a
-# nested error box and a run status list. All colours are CSS variables.
-def eyebrow_html(text: str) -> str:
-    return f'<p class="eyebrow">{html.escape(text)}</p>'
-
-
-def lead_html(text: str) -> str:
-    return f'<p class="lead">{html.escape(text)}</p>'
-
-
-def chips_html(labels: list[str]) -> str:
-    cells = "".join(f'<span class="chip">{html.escape(x)}</span>' for x in labels)
-    return f'<div class="chips">{cells}</div>'
-
-
+# ------------------------------------------------------------ legend
 def legend_html(items: list[tuple[str, str, str]], aria: str = "") -> str:
     """Legend chips above a chart. Each item is (label, colour, mark) with mark
     one of line, dash, dot, diamond, band. The mark shape repeats the chart's,
@@ -219,21 +203,3 @@ def legend_html(items: list[tuple[str, str, str]], aria: str = "") -> str:
     return f'<div class="legend" role="list" aria-label="{html.escape(aria)}">{"".join(out)}</div>'
 
 
-def gain_html(title: str, value: str, unit: str, line: str, foot: str, better: bool) -> str:
-    """The nested error box of the answer column: our mean error, big, and the
-    naive benchmark with the gain under it. The sign is in the words."""
-    cls = "up" if better else "down"
-    return (f'<div class="gain-box"><div class="g-title">{html.escape(title)}</div>'
-            f'<div class="g-value">{html.escape(value)}<span class="g-unit">{html.escape(unit)}</span></div>'
-            f'<div class="g-line {cls}">{html.escape(line)}</div>'
-            f'<div class="g-foot">{html.escape(foot)}</div></div>')
-
-
-def status_html(steps: list[dict]) -> str:
-    """Run status: one row per step with a dot, a label and a detail line.
-    A done step has a filled dot, a pending one a hollow dot."""
-    rows = "".join(
-        f'<li class="{"ok" if s["ok"] else "wait"}"><span class="dot" aria-hidden="true"></span>'
-        f'<span class="s-label">{html.escape(s["label"])}</span>'
-        f'<span class="s-detail">{html.escape(s["detail"])}</span></li>' for s in steps)
-    return f'<ul class="status">{rows}</ul>'

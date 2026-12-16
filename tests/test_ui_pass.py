@@ -1,6 +1,5 @@
-"""Second UI pass after the reference site (16 Dec 2026): chips, legend,
-error box, run status, D+n badges, and the forward chart's run picker with
-its table.
+"""Legend chips, D+n badges, and the forward chart's run picker with its
+table.
 
     python -m unittest tests.test_ui_pass -v
 """
@@ -29,28 +28,10 @@ from i18n import LANGS, STRINGS  # noqa: E402
 
 
 class Pieces(unittest.TestCase):
-    def test_gain_box_says_the_direction_in_words(self):
-        better = db.gain_html("Mean error", "1.46", "bp", "Naive: 1.58 bp · 8% less error", "x", True)
-        worse = db.gain_html("Mean error", "1.70", "bp", "Naive: 1.58 bp · 8% more error", "x", False)
-        self.assertIn('class="g-line up"', better)
-        self.assertIn("less error", better)
-        self.assertIn('class="g-line down"', worse)
-        self.assertIn("more error", worse)
-
-    def test_status_marks_done_and_pending(self):
-        h = db.status_html([{"label": "A", "detail": "a", "ok": True},
-                            {"label": "B", "detail": "b", "ok": False}])
-        self.assertEqual(h.count('class="ok"'), 1)
-        self.assertEqual(h.count('class="wait"'), 1)
-
     def test_legend_repeats_the_mark_shape(self):
         h = db.legend_html([("x", "#000", "dash"), ("y", "#111", "diamond")], "chart")
         self.assertIn("lg-dash", h)
         self.assertIn("lg-diamond", h)
-
-    def test_escaping(self):
-        self.assertNotIn("<b>", db.chips_html(["<b>"]))
-        self.assertNotIn("<b>", db.lead_html("<b>"))
 
     def test_badge_on_upcoming_cards_only(self):
         cards = [{"date": pd.Timestamp("2026-11-30"), "kind": "month-end", "printed_bp": 3.0,

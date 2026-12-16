@@ -198,7 +198,6 @@ class TrackTabTest(unittest.TestCase):
                 # Three tiles since the declutter pass: gain and bias sit in a caption.
                 for k in ("trk_k_hit", "trk_k_mae", "trk_k_time"):
                     self.assertIn(T[k], labels)
-                self.assertNotIn(T["trk_k_gain"], labels)
                 self.assertEqual(len(at.download_button), 0)   # tables carry their own download icon
                 self.assertEqual(at.selectbox(key="evo_turn").value, 0)
                 htmls = " ".join(h.proto.body for h in at.html)
