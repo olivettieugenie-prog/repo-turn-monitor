@@ -20,6 +20,8 @@ os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archi
 os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
 # Render the three pages in one run, so whole-app checks see every section.
 os.environ.setdefault("REPO_PAGE", "all")
+os.environ.setdefault("REPO_SRF_URL", "https://example.invalid/srf_takeup.csv")
+os.environ.setdefault("REPO_SRF_LOCAL", str(Path(__file__).resolve().parent / "no_srf.csv"))
 
 import desk  # noqa: E402
 import live_feed as lf  # noqa: E402
@@ -67,6 +69,37 @@ class TestLoadDaily(unittest.TestCase):
         bad = self.dir / "bad.csv"
         bad.write_text("date,other\n2026-11-01,1\n")       # no sofr column
         df, source = lf.load_daily(bad.as_uri(), self.dir / "missing.csv")
+        self.assertEqual(source, "main")
+
+
+class TestLoadSrf(unittest.TestCase):
+    MAIN_SRF = ROOT / "data" / "processed" / "srf_takeup.csv"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.dir = Path(self.tmp.name)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_failed_fetch_falls_back_to_main(self):
+        df, source = lf.load_srf("https://example.invalid/srf.csv", self.dir / "missing.csv")
+        self.assertEqual(source, "main")
+        self.assertEqual(len(df), len(pd.read_csv(self.MAIN_SRF)))
+
+    def test_fresher_file_from_the_data_branch_wins(self):
+        remote = self.dir / "srf.csv"
+        main = pd.read_csv(self.MAIN_SRF, parse_dates=["date"])
+        pd.concat([main, pd.DataFrame({"date": [pd.Timestamp("2026-12-14")], "srf_bn": [1.5]})]
+                  ).to_csv(remote, index=False)
+        df, source = lf.load_srf(remote.as_uri(), self.dir / "copy.csv")
+        self.assertEqual(source, "github")
+        self.assertEqual(df["date"].max(), pd.Timestamp("2026-12-14"))
+
+    def test_a_file_without_take_up_is_not_accepted(self):
+        bad = self.dir / "bad.csv"
+        bad.write_text("date,other\n2026-12-14,1\n")
+        _, source = lf.load_srf(bad.as_uri(), self.dir / "missing.csv")
         self.assertEqual(source, "main")
 
 

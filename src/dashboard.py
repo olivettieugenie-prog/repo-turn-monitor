@@ -18,7 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # sticky section links cover the long Research tab alone.
 TABS = {
     "forecast": ["forward", "turns", "term-roll"],
-    "track": ["track", "evolution", "horizon"],
+    "track": ["track", "evolution", "horizon", "daytype"],
     "research": ["calendar", "corridor", "model", "confidence", "carry", "value", "method"],
 }
 SECTIONS = TABS["research"]

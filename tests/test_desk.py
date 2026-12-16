@@ -20,6 +20,8 @@ sys.path.insert(0, str(ROOT / "src"))
 # App tests read the daily table from main's snapshot, not from whatever the
 # data branch serves today: an unreachable URL and no local copy.
 os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
+os.environ.setdefault("REPO_SRF_URL", "https://example.invalid/srf_takeup.csv")
+os.environ.setdefault("REPO_SRF_LOCAL", str(Path(__file__).resolve().parent / "no_srf.csv"))
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
 # The forward-path archive: none, unless a test supplies one.
 os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
@@ -240,3 +242,27 @@ class DeskLogic(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestDayTypes(unittest.TestCase):
+    def test_pre_turn_is_the_three_days_before_a_month_end(self):
+        dates = pd.bdate_range("2026-01-20", periods=12)
+        d = pd.DataFrame({"date": dates, "month_end": 0, "month_start": 0, "mid_settle": 0})
+        d.loc[d["date"] == "2026-01-30", "month_end"] = 1
+        d.loc[d["date"] == "2026-02-02", "month_start"] = 1
+        t = desk.day_types(d)
+        self.assertEqual(t[pd.Timestamp("2026-01-30")], "turn")
+        self.assertEqual([t[pd.Timestamp(x)] for x in ("2026-01-27", "2026-01-28", "2026-01-29")],
+                         ["pre_turn"] * 3)
+        self.assertEqual(t[pd.Timestamp("2026-01-26")], "other")
+        self.assertEqual(t[pd.Timestamp("2026-02-02")], "month_start")
+
+    def test_error_table_covers_every_backtest_day(self):
+        root = Path(__file__).resolve().parent.parent / "data" / "processed"
+        oos = pd.read_csv(root / "oos_predictions.csv", parse_dates=["date"])
+        daily = pd.read_csv(root / "daily.csv", parse_dates=["date"])
+        t = desk.error_by_day_type(oos, daily)
+        self.assertEqual(t["n"].sum(), len(oos))
+        turn = t.set_index("type").loc["turn"]
+        g = oos[oos["date"].map(daily.set_index("date")["month_end"]) == 1]
+        self.assertAlmostEqual(turn["mae_model"], (g["y"] - g["two_stage"]).abs().mean())

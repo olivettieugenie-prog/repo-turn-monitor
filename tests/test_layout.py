@@ -19,6 +19,8 @@ sys.path.insert(0, str(ROOT / "src"))
 # App tests read the daily table from main's snapshot, not from whatever the
 # data branch serves today: an unreachable URL and no local copy.
 os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
+os.environ.setdefault("REPO_SRF_URL", "https://example.invalid/srf_takeup.csv")
+os.environ.setdefault("REPO_SRF_LOCAL", str(Path(__file__).resolve().parent / "no_srf.csv"))
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
 # The forward-path archive: none, unless a test supplies one.
 os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
@@ -36,7 +38,7 @@ HEADING = {"forward": "fwd_title", "turns": "turns_title", "term-roll": "calc_ti
            "calendar": "s2", "corridor": "s1", "model": "s3", "confidence": "s6",
            "carry": "s4", "value": "s5", "method": "method_title"}
 TABLE_KEYS = ["dl_turns", "dl_analogs", "dl_r2", "dl_dm", "dl_cov", "dl_turnscores",
-              "dl_rival", "dl_conf", "dl_rules", "dl_value_qe", "dl_value_me", "dl_hard"]
+              "dl_rival", "dl_conf", "dl_rules", "dl_value_qe", "dl_value_me", "dl_hard", "dl_daytype"]
 KEYS = ("REPO_LIVE_URL", "REPO_LIVE_LOCAL", "REPO_TODAY", "REPO_FORWARD_URL", "REPO_FORWARD_LOCAL")
 
 
