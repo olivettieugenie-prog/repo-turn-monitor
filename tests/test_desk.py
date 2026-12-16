@@ -137,14 +137,14 @@ class DeskAppTest(unittest.TestCase):
                     line1, line2 = desk.morning_note(
                         make_log(5, 3).iloc[-1].pipe(lambda r: r.set_axis(r.index)), lang)
                     self.assertIn(T["flag_month_end"], txt)
-                    self.assertIn(T["desk_forecast"], txt)
-                    self.assertIn(T["desk_sofr"], txt)
-                    self.assertIn(line2.split(".")[0], txt)
+                    self.assertIn(T["trk_k_hit"], txt)
+                    self.assertIn(line2.split(".")[0], txt)    # morning note, now in Research
                     log = make_log(5, 3)
                     start = desk.long_date(log["target_date"].min(), lang)
-                    hit = log.dropna(subset=["realised_bp"])["hit"].mean()
-                    self.assertIn(T["track_hit"].format(hit=num(100 * hit, 0, lang), n=3,
-                                                        start=start), txt)
+                    s = log.dropna(subset=["realised_bp"])
+                    # The live record is one line in the Forecast print card.
+                    self.assertIn(T["hero_rec_line"].format(k=int(s["hit"].sum()), n=len(s),
+                                                            start=start).rpartition(" · ")[0], txt)
                     self.assertNotIn(T["desk_src_local"], txt)
 
     def test_stale_forecast_warning(self):
@@ -167,7 +167,7 @@ class DeskAppTest(unittest.TestCase):
                 at = self.run_app(lang)
                 txt = self.texts(at)
                 self.assertIn(STRINGS[lang]["desk_src_local"], txt)
-                self.assertIn(STRINGS[lang]["desk_forecast"], txt)
+                self.assertIn(STRINGS[lang]["trk_k_hit"], txt)
 
     def test_failed_fetch_without_local_copy(self):
         for lang in LANGS:
@@ -183,10 +183,10 @@ class DeskAppTest(unittest.TestCase):
             with self.subTest(lang=lang):
                 self.serve(log, tag=f"track_{lang}")
                 txt = self.texts(self.run_app(lang))
-                self.assertIn(f"{tr['n']} ", txt)
-                self.assertIn(STRINGS[lang]["track_hit"].split("{")[0], txt)
-                head = STRINGS[lang]["desk_track"].split("{")[0]
-                self.assertIn(head, txt)
+                scored = log.dropna(subset=["realised_bp"])
+                self.assertEqual(len(scored), tr["n"])
+                self.assertIn(f"{int(scored['hit'].sum())}/{len(scored)}", txt)
+                self.assertIn(STRINGS[lang]["trk_k_mae"], txt)
 
     def test_unconfirmed_range_warning(self):
         self.serve(make_log(5, 3, unconfirmed=1), tag="fomc")

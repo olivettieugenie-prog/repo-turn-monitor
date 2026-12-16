@@ -1783,6 +1783,26 @@ def _apply(v, f):
     return v
 
 
+# Declutter pass (16 Dec 2026): each page answers one question; the rest
+# moved to Research.
+EN.update({
+    "hero_rec_line": "{k}/{n} inside the 80% range since {start} · [Track record](./track)",
+    "status_warn": "Run check failed: {steps}. The numbers below may be a day old.",
+    "show_tables": "Show tables",
+    "ye_hist_title": "Past year-ends: history, not a forecast",
+    "desk_notes_title": "Desk notes: morning note and client note",
+    "trk_bias_short": "bias {b}",
+})
+FR.update({
+    "hero_rec_line": "{k}/{n} dans la fourchette à 80 % depuis le {start} · [Suivi](./track)",
+    "status_warn": "Contrôle de la mise à jour en échec : {steps}. Les chiffres ci-dessous peuvent dater d'un jour.",
+    "show_tables": "Voir les tableaux",
+    "ye_hist_title": "Fins d'année passées : historique, pas une prévision",
+    "desk_notes_title": "Notes du desk : note du matin et note client",
+    "trk_bias_short": "biais {b}",
+})
+
+
 STRINGS: dict[str, dict[str, object]] = {
     "en": EN,
     "fr": {k: (v if k in ("months", "weekdays") else _apply(v, _fr_typography))

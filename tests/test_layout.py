@@ -37,8 +37,11 @@ HEADING = {"forward": "fwd_title", "turns": "turns_title", "term-roll": "calc_ti
            "track": "track_title", "evolution": "evo_title", "horizon": "hz_title",
            "calendar": "s2", "corridor": "s1", "model": "s3", "confidence": "s6",
            "carry": "s4", "value": "s5", "method": "method_title"}
-TABLE_KEYS = ["dl_forward", "dl_turns", "dl_analogs", "dl_r2", "dl_dm", "dl_cov", "dl_turnscores",
-              "dl_rival", "dl_conf", "dl_rules", "dl_value_qe", "dl_value_me", "dl_hard", "dl_daytype"]
+# Tables the app shows with no live log: since the declutter pass (16 Dec 2026)
+# the table under the forward chart is gone and past year-ends sit in Research.
+TABLE_KEYS = ["dl_turns", "dl_analogs", "dl_ye", "dl_r2", "dl_dm", "dl_cov", "dl_turnscores",
+              "dl_rival", "dl_daytype", "dl_conf", "dl_rules", "dl_value_qe", "dl_value_me",
+              "dl_hard"]
 KEYS = ("REPO_LIVE_URL", "REPO_LIVE_LOCAL", "REPO_TODAY", "REPO_FORWARD_URL", "REPO_FORWARD_LOCAL")
 
 
@@ -81,23 +84,19 @@ class LayoutTest(unittest.TestCase):
                     self.assertEqual(re.findall(r'href="#([\w-]+)"', nav), db.SECTIONS)
                     self.assertGreaterEqual(len(at.expander), 9)     # analogs + 8 in Method
 
-    def test_every_table_has_a_csv_download(self):
+    def test_tables_and_no_download_grid(self):
+        """Every table is an st.dataframe, which carries its own CSV download
+        icon; the footer grid of download buttons is gone."""
         for lang in LANGS:
             for theme in ("light", "dark"):
                 with self.subTest(lang=lang, theme=theme):
                     at = self.run_app(lang, theme)
-                    keys = [b.key for b in at.download_button]
-                    for k in TABLE_KEYS:
-                        self.assertIn(f"download_{k}", keys)
+                    self.assertEqual(len(at.download_button), 0)
                     self.assertEqual(len(at.dataframe), len(TABLE_KEYS))
-                    labels = [b.label for b in at.download_button]
-                    for k in TABLE_KEYS:
-                        self.assertIn(STRINGS[lang][k], labels)
 
-    def test_year_end_table_gets_its_download(self):
+    def test_year_end_window_adds_no_table(self):
         at = self.run_app(window=(date(2026, 12, 28), date(2027, 1, 8)))
-        self.assertIn("download_dl_ye", [b.key for b in at.download_button])
-        self.assertEqual(len(at.dataframe), len(TABLE_KEYS) + 1)
+        self.assertEqual(len(at.dataframe), len(TABLE_KEYS))
 
     def test_forward_panel(self):
         for lang in LANGS:
@@ -112,9 +111,8 @@ class LayoutTest(unittest.TestCase):
                     turn = sc[sc["days"] == "turn days"]["coverage80"]
                     self.assertIn(T["fwd_caption"].split("{")[0], caps)
                     self.assertIn(f"{round(100 * turn.min())}–{round(100 * turn.max())}", caps)
-                    self.assertIn("download_dl_forward", [b.key for b in at.download_button])
-                    dl = [b for b in at.download_button if b.key == "download_dl_forward"]
-                    self.assertEqual(len(dl), 1)
+                    self.assertEqual(  # no run picker on the forward chart
+                                     [s for s in at.selectbox if s.key == "fwd_run"], [])
 
     def test_naive_leads_every_model_comparison_table(self):
         for lang in LANGS:

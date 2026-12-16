@@ -183,11 +183,11 @@ class TrackTabTest(unittest.TestCase):
                     at.segmented_control(key="lang").set_value(lang).run()
                 self.assertEqual(len(at.exception), 0, at.exception)
                 labels = [m.label for m in at.metric]
-                for k in ("trk_k_hit", "trk_k_mae", "trk_k_gain", "trk_k_time"):
+                # Three tiles since the declutter pass: gain and bias sit in a caption.
+                for k in ("trk_k_hit", "trk_k_mae", "trk_k_time"):
                     self.assertIn(T[k], labels)
-                keys = [b.key for b in at.download_button]
-                for k in ("dl_live", "dl_misses", "dl_evolution"):
-                    self.assertIn(f"download_{k}", keys)
+                self.assertNotIn(T["trk_k_gain"], labels)
+                self.assertEqual(len(at.download_button), 0)   # tables carry their own download icon
                 self.assertEqual(at.selectbox(key="evo_turn").value, 0)
                 htmls = " ".join(h.proto.body for h in at.html)
                 self.assertIn('class="turn-cards"', htmls)

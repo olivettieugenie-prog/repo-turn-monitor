@@ -17,11 +17,13 @@ ROOT = Path(__file__).resolve().parent.parent
 # The page has three tabs. Anchors only scroll within the visible tab, so the
 # sticky section links cover the long Research tab alone.
 TABS = {
-    "forecast": ["forward", "turns", "term-roll"],
-    "track": ["track", "evolution", "horizon", "daytype"],
-    "research": ["calendar", "corridor", "model", "confidence", "carry", "value", "method"],
+    "forecast": ["forward", "term-roll"],
+    "track": ["track", "evolution", "horizon"],
+    "research": ["turns", "calendar", "corridor", "model", "daytype", "confidence", "carry",
+                 "value", "method"],
 }
-SECTIONS = TABS["research"]
+# Day-type errors sit inside the Model section, so they get no link of their own.
+SECTIONS = [s for s in TABS["research"] if s != "daytype"]
 ALL_SECTIONS = [s for tab in TABS.values() for s in tab]
 
 

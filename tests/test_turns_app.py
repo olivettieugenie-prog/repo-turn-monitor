@@ -89,7 +89,10 @@ class TurnsAppTest(unittest.TestCase):
                     T = STRINGS[lang]
                     at = self.run_app(lang, theme)
                     heads = [h.value for h in at.subheader]
-                    self.assertEqual(heads[:3], [T["fwd_title"], T["turns_title"], T["calc_title"]])
+                    # Forecast holds the chart and the calculator; the turns table
+                    # opens Research since the declutter pass.
+                    self.assertEqual(heads[:2], [T["fwd_title"], T["calc_title"]])
+                    self.assertIn(T["turns_title"], heads)
                     tab = self.turns_table(at, T)
                     self.assertEqual(list(tab[T["tt_col_date"]]),
                                      [date_short(pd.Timestamp("2026-11-30"), lang),
@@ -143,7 +146,7 @@ class TurnsAppTest(unittest.TestCase):
                 T = STRINGS[lang]
                 at = self.run_app(lang, window=(date(2026, 12, 28), date(2027, 1, 8)))
                 txt = self.texts(at)
-                self.assertIn(T["calc_ye_title"].format(date=desk.long_date("2026-12-31", lang)), txt)
+                self.assertIn(T["ye_hist_title"], txt)     # history table, in Research
                 self.assertIn(T["calc_ye_stats"].split("{")[0], txt)
                 self.assertIn(T["calc_ye_rest"], txt)
                 self.assertIn(T["calc_central"], [m.label for m in at.metric])

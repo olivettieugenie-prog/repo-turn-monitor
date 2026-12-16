@@ -128,7 +128,8 @@ class TestAppHeader(unittest.TestCase):
                             self.assertEqual([h.proto.anchor for h in at.subheader if h.proto.anchor],
                                              db.ALL_SECTIONS)
                             caps = " ".join(c.value for c in at.caption)
-                            self.assertIn(STRINGS[lang]["hdr_delay"], caps)
+                            # The data-delay note moved to Research > Method (timing).
+                            self.assertNotIn(STRINGS[lang]["hdr_delay"], caps)
             finally:
                 for k, v in saved.items():
                     os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)

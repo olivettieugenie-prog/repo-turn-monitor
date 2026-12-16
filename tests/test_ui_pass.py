@@ -63,9 +63,8 @@ class Pieces(unittest.TestCase):
             self.assertIn(STRINGS[lang]["day_badge"].format(d=31), h)
 
 
-class ForwardRunPicker(unittest.TestCase):
-    """An earlier run from the archive replaces the latest path in the chart
-    and the table; the table keeps one row per day of that run."""
+class ForwardChart(unittest.TestCase):
+    """The forward chart on the Forecast page."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -89,30 +88,15 @@ class ForwardRunPicker(unittest.TestCase):
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
         self.tmp.cleanup()
 
-    def test_past_run(self):
+    def test_latest_run_only(self):
+        """Since the declutter pass the forward chart shows the latest run with
+        its turn ranges, and no picker, toggle or table: scoring earlier runs
+        is Track record's job."""
         from streamlit.testing.v1 import AppTest
         at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
         at.run()
         self.assertEqual(len(at.exception), 0, at.exception)
+        self.assertEqual([s for s in at.selectbox if s.key == "fwd_run"], [])
+        self.assertEqual([t for t in at.toggle if t.key == "fwd_ranges"], [])
         T = STRINGS["en"]
-        box = at.selectbox(key="fwd_run")
-        self.assertEqual(box.value, "latest")
-        self.assertGreater(len(box.options), 1)
-        table = lambda: next(d.value for d in at.dataframe  # noqa: E731
-                             if d.value.columns[0] == T["fwd_c_day"])
-        self.assertEqual(len(table()), len(pd.read_csv(self.fwd)))
-        past = "2026-11-20"
-        box.set_value(past).run()
-        self.assertEqual(len(at.exception), 0, at.exception)
-        arch = pd.read_csv(FIX / "forward_archive.csv")
-        run = arch[arch["as_of_date"] == past]
-        run = run[run["run_time_utc"] == run["run_time_utc"].max()]
-        self.assertEqual(len(table()), len(run))
-        self.assertEqual(table().iloc[0][T["fwd_c_day"]], f"D+{run['h'].min()}")
-        # The toggle hides the turn bars without breaking the page.
-        at.toggle(key="fwd_ranges").set_value(False).run()
-        self.assertEqual(len(at.exception), 0, at.exception)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertFalse(any(d.value.columns[0] == T["fwd_c_day"] for d in at.dataframe))

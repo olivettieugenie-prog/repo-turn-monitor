@@ -29,6 +29,15 @@ and the term-or-roll calculator), Track record (the next-day log scored every
 day, how one turn's forecast moved run after run, and the live record by
 horizon from data/live/forward_archive.csv) and Research (the backtests).
 
+Declutter pass (16 Dec 2026): each page answers one question with about four
+elements above the fold. Forecast: next print, next turn, forward chart, turn
+cards, then the term-or-roll calculator. Track record: KPI tiles and the daily
+log, the last turn scored and how its forecast moved, the record by horizon.
+Everything else (turns table, notes, analogs, past year-ends, market strip,
+day-type errors) moved to Research, where tables fold under "Show tables".
+The eyebrow, page leads, chips, run picker, table under the chart and the
+CSV button grid were removed; every table keeps its own download icon.
+
 Second UI pass (16 Dec 2026), after the reference site's rebuilt app: an
 eyebrow and a lead line per page, chips and a nested error-vs-naive box in
 the answer column, a folded run status card, a toolbar on the forward chart
@@ -233,7 +242,6 @@ with switch, st.container(horizontal=True, horizontal_alignment="right"):
     st.segmented_control(T["lang_label"], LANGS, format_func=LANG_NAMES.get,
                          key="lang", required=True, label_visibility="collapsed")
 with head, st.container(key="page_head"):
-    st.html(dashboard.eyebrow_html(T["eyebrow"]))
     st.title(T["title"])
     asof = dict(rates=desk.long_date(daily["date"].max(), LANG),
                 rrp=desk.long_date(TILE_DATE["rrp"], LANG),
@@ -241,7 +249,6 @@ with head, st.container(key="page_head"):
     st.caption(T["hdr_asof"].format(run=desk.run_time_et(LIVE_ROW["run_time_utc"], LANG),
                                     target=desk.long_date(LIVE_ROW["target_date"], LANG), **asof)
                if LIVE_ROW is not None else T["hdr_asof_nolive"].format(**asof))
-    st.caption(T["hdr_delay"])
 
 # ---------------------------------------------------------------- desk row
 STATE = roll_cost.build_state(daily, LIVE_ROW, oos)
@@ -284,32 +291,6 @@ def show_table(key: str, view: pd.DataFrame, raw: pd.DataFrame, signed=(), **kw)
 CONTEXT_DAYS = 5   # beyond this the forward path's gain over AR(1) is about zero
 
 
-def forward_runs() -> list[str]:
-    """Runs the forward chart can show: "latest" (forward.csv), then the last
-    run of each earlier as-of date in the archive, newest first, so a past
-    path can be laid against what printed, as the reference site does with
-    its issued-on selector."""
-    runs = ["latest"]
-    if ARCH is not None and FWD is not None and len(ARCH):
-        a = ARCH.copy()
-        a["as_of_date"] = pd.to_datetime(a["as_of_date"])
-        cur = pd.to_datetime(FWD["as_of_date"]).max() if "as_of_date" in FWD else None
-        past = a[a["as_of_date"] < cur] if cur is not None else a
-        runs += [d.strftime("%Y-%m-%d") for d in sorted(past["as_of_date"].unique(), reverse=True)[:20]]
-    return runs
-
-
-def forward_source(run: str) -> pd.DataFrame:
-    if run == "latest":
-        return FWD.copy()
-    a = ARCH.copy()
-    a["as_of_date"] = pd.to_datetime(a["as_of_date"])
-    a = a[a["as_of_date"] == pd.Timestamp(run)]
-    a = a[a["run_time_utc"] == a["run_time_utc"].max()]
-    a["date"] = pd.to_datetime(a["date"])
-    return a.sort_values("h").reset_index(drop=True)
-
-
 def forward_panel() -> None:
     """The next 20 settlement days against the top of the target range.
 
@@ -327,20 +308,10 @@ def forward_panel() -> None:
         if FWD is None:
             st.info(T["fwd_none"])
             return
-        runs = forward_runs()
-        tb1, tb2 = st.columns([1.2, 1], vertical_alignment="bottom")
-        with tb1:
-            fwd_asof = (desk.long_date(pd.to_datetime(FWD["as_of_date"]).max(), LANG)
-                        if "as_of_date" in FWD else "—")
-            run = st.selectbox(T["fwd_run"], runs, key="fwd_run", label_visibility="collapsed",
-                               format_func=lambda r: (T["fwd_run_latest"].format(date=fwd_asof)
-                                                      if r == "latest" else
-                                                      T["fwd_run_past"].format(
-                                                          date=desk.long_date(pd.Timestamp(r), LANG))))
-        with tb2:
-            show_ranges = st.toggle(T["fwd_ranges"], value=True, key="fwd_ranges")
-        latest = run == "latest"
-        f = forward_source(run)
+        # Latest run only, turn ranges always on: scoring earlier runs is
+        # Track record's job (turn chart and live record by horizon).
+        latest, show_ranges = True, True
+        f = FWD.copy()
         f["lab"] = f["date"].map(lambda x: f"{x.day} {T['months'][x.month - 1]}")
         f["kind"] = f["kind"].fillna("")
         f["mark"] = f["kind"].map({"month-end": "M", "quarter-end": "Q", "year-end": "Y", "": ""})
@@ -453,51 +424,18 @@ def forward_panel() -> None:
         st.html(dashboard.legend_html(legend, T["fwd_title"]))
         st.altair_chart(style((top + layers).properties(height=330)), width="stretch")
 
-        sc = pd.read_csv(PROC / "forward_backtest.csv")
-        turn = sc[sc["days"] == "turn days"]
-        other = sc[sc["days"] == "other days"].set_index("h")["r2_vs_ar1"]
-        held = desk.long_date(LIVE_ROW["tga_date"], LANG) if LIVE_ROW is not None else "—"
-        st.caption(T["fwd_caption"].format(
-            tmin=n(100 * turn["coverage80"].min(), 0), tmax=n(100 * turn["coverage80"].max(), 0),
-            r1=n(other[1], 3, sign=True), r5=n(other[5], 3, sign=True),
-            r10=n(other[10], 3, sign=True), days=CONTEXT_DAYS, date=held))
-        forward_table(f, tq, ye_med)
 
-
-def forward_table(f: pd.DataFrame, tq: pd.DataFrame, ye_med: float | None) -> None:
-    """The reference site's table under the chart, one row per day: the
-    forecast on the chart's scale, the 90% line on turn days, implied SOFR,
-    and for days that printed the print and the error."""
-    t = f[["h", "date", "kind", "y", "real"]].copy()
-    if "target_hi" in f:
-        t["target_hi"] = f["target_hi"]
-    else:
-        t["target_hi"] = STATE.target_hi
-    t["q90"] = np.nan
-    if len(tq):
-        qm = tq.set_index("h")
-        t.loc[t["h"].isin(qm.index), "y"] = t["h"].map(qm["q50"])
-        t["q90"] = t["h"].map(qm["q90"])
-    if ye_med is not None:
-        t.loc[t["kind"] == "year-end", "y"] = ye_med
-    t["sofr"] = t["target_hi"] + t["y"] / 100
-    t["err"] = t["real"] - t["y"]
-    kinds = {"": "—", **{k: T[f"turn_{k}"] for k in ("month-end", "quarter-end", "year-end")}}
-    view = pd.DataFrame({
-        T["fwd_c_day"]: t["h"].map(lambda d: T["day_badge"].format(d=int(d))),
-        T["fwd_c_date"]: date_col(t["date"]),
-        T["fwd_c_type"]: t["kind"].map(kinds),
-        T["fwd_c_fc"]: fmt_col(t["y"], 1, sign=True),
-        T["fwd_c_q90"]: t["q90"].map(lambda v: n(v, 1, sign=True) if pd.notna(v) else ""),
-        T["fwd_c_sofr"]: fmt_col(t["sofr"], 2),
-        T["fwd_c_real"]: t["real"].map(lambda v: n(v, 1, sign=True) if pd.notna(v) else ""),
-        T["fwd_c_err"]: t["err"].map(lambda v: n(v, 1, sign=True) if pd.notna(v) else ""),
-    })
-    raw = TABLES.get("dl_forward", t)
-    show_table("dl_forward", view, raw, signed=[T["fwd_c_err"]], height=250, row_height=28)
-    m = int(t["err"].notna().sum())
-    st.caption(T["fwd_tbl_cap"].format(m=m, e=n(t["err"].abs().mean(), 2)) if m
-               else T["fwd_tbl_cap_none"])
+def forward_caption() -> None:
+    """How the forward chart is built (turn quantiles, faded context days),
+    shown in Research beside the turns table."""
+    sc = pd.read_csv(PROC / "forward_backtest.csv")
+    turn = sc[sc["days"] == "turn days"]
+    other = sc[sc["days"] == "other days"].set_index("h")["r2_vs_ar1"]
+    held = desk.long_date(LIVE_ROW["tga_date"], LANG) if LIVE_ROW is not None else "—"
+    st.caption(T["fwd_caption"].format(
+        tmin=n(100 * turn["coverage80"].min(), 0), tmax=n(100 * turn["coverage80"].max(), 0),
+        r1=n(other[1], 3, sign=True), r5=n(other[5], 3, sign=True),
+        r10=n(other[10], 3, sign=True), days=CONTEXT_DAYS, date=held))
 
 
 LEVELS = ("high", "medium", "low")
@@ -515,7 +453,6 @@ def hero_column() -> None:
     with st.container(border=True, key="hero_print"):
         if LIVE_ROW is not None:
             r = LIVE_ROW
-            st.html(dashboard.chips_html([T["chip_model"], T["chip_next"]]))
             st.metric(T["hero_print_label"].format(date=desk.long_date(r["target_date"], LANG)),
                       f"{n(r['implied_sofr_pct'], 2)}\u00a0%")
             st.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
@@ -523,38 +460,24 @@ def hero_column() -> None:
                                                   hi=n(r["implied_sofr_hi_pct"], 2)))
             if int(r.get("range_unconfirmed", 0) or 0):
                 st.warning(T["hero_unconfirmed"])
+            # The live record is Track record's question: one line and a link.
+            s = LIVE.dropna(subset=["realised_bp"]) if LIVE is not None else None
+            if s is not None and len(s):
+                line = T["hero_rec_line"].format(
+                    k=int(s["hit"].sum()), n=len(s),
+                    start=desk.long_date(LIVE["target_date"].min(), LANG))
+                text, _, link = line.rpartition(" · ")
+                if "track" in NAV:   # a link that stays in the tab and keeps the language
+                    st.markdown(text)
+                    st.page_link(NAV["track"], label=link.split("]")[0].lstrip("["))
+                else:
+                    st.markdown(line)
         else:
             st.caption(T["desk_none"])
-    if LIVE is not None:
-        with st.container(border=True, key="hero_rec"):
-            s = LIVE.dropna(subset=["realised_bp"])
-            start = desk.long_date(LIVE["target_date"].min(), LANG)
-            if len(s):
-                k, m = int(s["hit"].sum()), len(s)
-                lo, hi = desk.wilson(k, m)
-                st.metric(T["hero_rec_label"].format(start=start),
-                          T["hero_rec_value"].format(k=k, n=m))
-                st.caption(T["hero_rec_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
-                w = with_naive(s).dropna(subset=["naive_bp"])
-                if len(w):
-                    e = (w["realised_bp"] - w["forecast_bp"]).abs().mean()
-                    en = (w["realised_bp"] - w["naive_bp"]).abs().mean()
-                    b = (w["realised_bp"] - w["forecast_bp"]).mean()
-                    g = 100 * (1 - e / en) if en > 0 else 0.0
-                    st.html(dashboard.gain_html(
-                        T["gain_title"], n(e, 2), T["gain_unit"],
-                        T["gain_naive" if g >= 0 else "gain_naive_worse"].format(nv=n(en, 2),
-                                                                                 g=n(abs(g), 0)),
-                        T["gain_days"].format(m=len(w), b=n(b, 2, sign=True)), g >= 0))
-            else:
-                st.metric(T["hero_rec_label"].format(start=start), T["hero_rec_none"])
     turns = roll_cost.upcoming_turns(today(), turns_until(today()))
     if turns:
         with st.container(border=True, key="hero_turn"):
             d0, k0 = turns[0]
-            st.html(dashboard.chips_html([T[f"turn_{k0}"],
-                                          T["chip_hist" if k0 == "year-end" else "chip_turn"],
-                                          T["day_badge"].format(d=roll_cost.days_until(STATE, d0))]))
             left = roll_cost.days_until(STATE, d0)
             label = T["hero_turn_label"].format(kind=T[f"turn_{k0}"],
                                                 date=desk.long_date(d0, LANG), days=left)
@@ -606,17 +529,22 @@ def run_status() -> None:
                           p=n(last["realised_bp"], 1, sign=True), f=n(last["forecast_bp"], 1, sign=True))})
     else:
         steps.append({"label": T["status_scored"], "ok": False, "detail": T["status_scored_none"]})
-    k = sum(st_["ok"] for st_ in steps)
-    with st.expander(T["status_title"].format(k=k, n=len(steps))):
-        st.html(dashboard.status_html(steps))
+    # Silent when every step is done; a warning names the steps that are not.
+    # "Last call scored" pending is not a failure, and with no live log yet
+    # the hero card already says so.
+    failed = [st_["label"] for st_ in steps
+              if not st_["ok"] and st_["label"] != T["status_scored"]]
+    if failed and LIVE_ROW is not None:
+        st.warning(T["status_warn"].format(steps=", ".join(failed)))
 
 
-def turn_cards() -> None:
-    """The last turn that printed, scored against the 90% line the app showed
-    the day before, then the next turns with today's line."""
+def turn_cards(past_only: bool = False) -> None:
+    """Forecast shows the next turns with today's line. Track record shows
+    the last turn that printed, scored against the 90% line the app showed
+    the day before."""
     cards = []
     past = daily[daily["month_end"] == 1].dropna(subset=["spread_hi_bp"])
-    if len(past):
+    if past_only and len(past):
         last = past.iloc[-1]
         kind = ("year-end" if last["year_end"] == 1 else
                 "quarter-end" if last["quarter_end"] == 1 else "month-end")
@@ -630,7 +558,8 @@ def turn_cards() -> None:
                       "q90_bp": q90})
     hist = roll_cost.year_end_history(daily)["printed_bp"]
     # The next turn already leads the hero column, so the cards start after it.
-    for d, k in roll_cost.upcoming_turns(today(), turns_until(today()))[1:4]:
+    upcoming = [] if past_only else roll_cost.upcoming_turns(today(), turns_until(today()))[1:4]
+    for d, k in upcoming:
         left = roll_cost.days_until(STATE, d)
         c = {"date": pd.Timestamp(d), "kind": k, "days": left}
         if k == "year-end":
@@ -673,32 +602,12 @@ def track_panel() -> None:
             st.warning(T["desk_stale"].format(target=target))
         if int(row.get("range_unconfirmed", 0) or 0):
             st.warning(T["desk_unconfirmed"].format(target=target))
-        st.markdown(T["track_call"].format(date=target))
-        k1, k2 = st.columns(2)
-        k1.metric(T["desk_forecast"], f"{n(row['forecast_bp'], 1, sign=True)}\u00a0{BP}")
-        k1.caption(T["desk_range"].format(lo=n(row["lower_bp"], 1, sign=True),
-                                          hi=n(row["upper_bp"], 1, sign=True)))
-        if pd.notna(row.get("implied_sofr_pct")):
-            k2.metric(T["desk_sofr"], f"{n(row['implied_sofr_pct'], 2)}\u00a0%")
-        with st.expander(T["track_note_title"]):
-            flags = desk.flags_in_play(row, LANG)
-            st.markdown(T["desk_flags"].format(flags=", ".join(flags) or T["desk_no_flags"]))
-            line1, line2 = desk.morning_note(row, LANG)
-            st.markdown(f"> {line1}  \n> {line2}")
-            st.caption(T["desk_asof"].format(run=desk.run_time_et(row["run_time_utc"], LANG),
-                                             asof=desk.long_date(row["as_of_date"], LANG)))
 
         start = desk.long_date(LIVE["target_date"].min(), LANG)
         all_scored = LIVE.dropna(subset=["realised_bp"])
         if not len(all_scored):
             st.caption(T["track_none_scored"].format(start=start))
             return
-        st.caption(T["track_hit"].format(hit=n(100 * all_scored["hit"].mean(), 0),
-                                         n=len(all_scored), start=start))
-        tr = desk.track_record(LIVE)
-        if "hit" in tr:   # RMSE against AR(1) once 20 days are scored
-            st.caption(T["desk_track"].format(n=tr["n"], start=start, hit=n(100 * tr["hit"], 0),
-                                              rmse=n(tr["rmse"], 2), rmse_ar1=n(tr["rmse_ar1"], 2)))
         per = st.segmented_control(T["trk_period"], list(PERIODS), default="all", required=True,
                                    format_func=lambda k: T[f"trk_{k}"], key="trk_period")
         s = with_naive(all_scored)
@@ -710,21 +619,22 @@ def track_panel() -> None:
         s = s.assign(before=[desk.issued_before_print(r, t)
                              for r, t in zip(s["run_time_utc"], s["target_date"])])
         e = (s["realised_bp"] - s["forecast_bp"]).abs()
-        ea = (s["realised_bp"] - s["ar1_bp"]).abs()
         en = (s["realised_bp"] - s["naive_bp"]).abs()
         k, m = int(s["hit"].sum()), len(s)
         lo, hi = desk.wilson(k, m)
-        a1, a2, a5, a3, a4 = st.container(key="trk_kpis").columns(5)
+        # Three tiles: in range, mean error (with naive, gain and bias in its
+        # caption), issued before the print.
+        a1, a2, a4 = st.container(key="trk_kpis").columns(3)
         a1.metric(T["trk_k_hit"], f"{k}/{m}")
         a1.caption(T["trk_k_hit_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
         a2.metric(T["trk_k_mae"], n(e.mean(), 2))
-        a2.caption(T["trk_k_mae_cap"].format(a=n(ea.mean(), 2), nv=n(en.mean(), 2)))
-        gain = 1 - e.mean() / en.mean() if en.mean() > 0 else np.nan
-        a5.metric(T["trk_k_bias"], n((s["realised_bp"] - s["forecast_bp"]).mean(), 2, sign=True))
-        a5.caption(T["trk_k_bias_cap"].format(nv=n((s["realised_bp"] - s["naive_bp"]).mean(), 2,
-                                                   sign=True)))
-        a3.metric(T["trk_k_gain"], f"{n(100 * gain, 0, sign=True)}\u00a0%")
-        a3.caption(T["trk_k_gain_cap"])
+        bias = T["trk_bias_short"].format(b=n((s["realised_bp"] - s["forecast_bp"]).mean(), 2,
+                                               sign=True))
+        if pd.notna(en.mean()) and en.mean() > 0:
+            g = 100 * (1 - e.mean() / en.mean())
+            bias = T["gain_naive" if g >= 0 else "gain_naive_worse"].format(
+                nv=n(en.mean(), 2), g=n(abs(g), 0)) + " · " + bias
+        a2.caption(bias)
         a4.metric(T["trk_k_time"], f"{int(s['before'].sum())}/{m}")
         a4.caption(T["trk_k_time_cap"])
 
@@ -737,21 +647,12 @@ def track_panel() -> None:
             + fmt_col(v["upper_bp"], 1, sign=True),
             T["tr_ar1"]: fmt_col(v["ar1_bp"], 1, sign=True),
             T["tr_real"]: fmt_col(v["realised_bp"], 1, sign=True),
+            T["miss_err"]: fmt_col(v["realised_bp"] - v["forecast_bp"], 1, sign=True),
             T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in v["hit"]],
             T["tr_before"]: [T["yes"] if b else T["no"] for b in v["before"]],
         })
-        show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"]], height=280)
+        show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"], T["miss_err"]], height=280)
         st.caption(T["trk_cap"])
-        miss = s.assign(err=s["realised_bp"] - s["forecast_bp"])
-        miss = miss.loc[miss["err"].abs().sort_values(ascending=False).index].head(5)
-        st.markdown(f"**{T['miss_title']}**")
-        show_table("dl_misses", pd.DataFrame({
-            T["tr_target"]: date_col(miss["target_date"]),
-            T["tr_fc"]: fmt_col(miss["forecast_bp"], 1, sign=True),
-            T["tr_real"]: fmt_col(miss["realised_bp"], 1, sign=True),
-            T["miss_err"]: fmt_col(miss["err"], 1, sign=True),
-            T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in miss["hit"]]}),
-                   miss, signed=[T["miss_err"]])
 
 
 def evolution_panel() -> None:
@@ -922,6 +823,8 @@ def turns_until(day) -> pd.Timestamp:
 
 
 def turns_panel() -> None:
+    """Research's first section: the full quantile table behind the turn
+    cards, how it is built, the desk notes, analogs and past year-ends."""
     with st.container(border=True, key="turns_panel"):
         st.subheader(T["turns_title"], anchor="turns")
         turns = roll_cost.upcoming_turns(today(), turns_until(today()))
@@ -973,11 +876,17 @@ def turns_panel() -> None:
               roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left0, POLICY))
         an0 = analogs.analogs(daily, {**STATE.scarcity, "base_bp": STATE.base_bp}, k0, today())
         note = desk.client_note(k0, d0, left0, q0, an0["printed_bp"], LANG)
-        st.markdown(f"**{T['client_title']}**")
-        st.code(note, language=None, wrap_lines=True)
-        st.caption(T["turns_state"].format(rrp=n(STATE.scarcity["rrp_bn_lag1"], 1),
-                                           tga=n(STATE.scarcity["tga_bn_lag1"], 0),
-                                           base=n(STATE.base_bp, 1, sign=True)))
+        forward_caption()
+        with st.expander(T["desk_notes_title"]):
+            if LIVE_ROW is not None:
+                row = LIVE_ROW
+                st.markdown(f"**{T['track_note_title']}**")
+                flags = desk.flags_in_play(row, LANG)
+                st.markdown(T["desk_flags"].format(flags=", ".join(flags) or T["desk_no_flags"]))
+                line1, line2 = desk.morning_note(row, LANG)
+                st.markdown(f"> {line1}  \n> {line2}")
+            st.markdown(f"**{T['client_title']}**")
+            st.code(note, language=None, wrap_lines=True)
         labels = [f"{desk.long_date(d, LANG)} · {T[f'turn_{k}']}" for d, k in turns]
         with st.expander(T["analogs_title"].format(kinds=T["turns_" + turns[0][1]])
                          if len(turns) == 1 else T["analog_pick"]):
@@ -987,14 +896,14 @@ def turns_panel() -> None:
             if kind == "year-end":
                 st.caption(T["turn_ye"].format(n=int((daily["year_end"] == 1).sum())))
             analog_table(kind)
+        year_end_history_table()
 
 
-def year_end_block(res: dict) -> None:
-    """Past year-end prints, labelled as history, and the break-even print."""
+def year_end_history_table() -> None:
+    """Past year-end prints, labelled as history (Research, Turns section)."""
     hist = roll_cost.year_end_history(daily)
     p_ = hist["printed_bp"]
-    for d in res["year_end"]:
-        st.markdown(f"**{T['calc_ye_title'].format(date=desk.long_date(d, LANG))}**")
+    st.markdown(f"**{T['ye_hist_title']}**")
     tab = pd.DataFrame({T["ye_year"]: hist["date"].dt.year.astype(str),
                         T["an_date"]: date_col(hist["date"]),
                         T["ye_print"]: fmt_col(p_, 0, sign=True),
@@ -1003,6 +912,11 @@ def year_end_block(res: dict) -> None:
     st.caption(T["calc_ye_stats"].format(min=n(p_.min(), 0, sign=True),
                                          max=n(p_.max(), 0, sign=True),
                                          med=n(p_.median(), 0, sign=True), n=len(p_)))
+
+
+def year_end_block(res: dict) -> None:
+    """In the calculator, a window with a year-end: the break-even print and
+    a note that the figures price the rest. The history table is in Research."""
     if "ye_breakeven_bp" in res:
         st.caption(T["calc_ye_be"].format(d=res["ye_days"],
                                           be=n(res["ye_breakeven_bp"], 0, sign=True)))
@@ -1062,33 +976,29 @@ def forecast_page() -> None:
     """The answer column on the left beside the forward calendar, then the
     turn cards, the market strip, Next turns and the calculator. On a phone
     the columns stack in that order."""
-    st.html(dashboard.lead_html(T["lead_forecast"]))
+    run_status()
     col_hero, col_fwd = st.columns([1, 2.4])
     with col_hero:
         hero_column()
-        run_status()
     with col_fwd:
         forward_panel()
     turn_cards()
-    st.html(dashboard.strip_html(TILES, LANG))
-    col_turns, col_calc = st.columns([1.7, 1])
-    with col_turns:
-        turns_panel()
+    col_calc, _ = st.columns([1.2, 1])
     with col_calc:
         calc_panel()
 
 
 def track_page() -> None:
-    st.html(dashboard.lead_html(T["lead_track"]))
     track_panel()
+    turn_cards(past_only=True)
     evolution_panel()
     horizon_panel()
-    day_type_panel()
 
 
 def research_page() -> None:
-    st.html(dashboard.lead_html(T["lead_research"]))
     st.html(dashboard.navbar(LANG))
+    turns_panel()
+    st.divider()
     # ------------------------------------------------------- calendar: turn map
     rec = oos[oos["date"].dt.year >= 2024]
     dmt = pd.read_csv(PROC / "dm_test.csv").set_index("period")
@@ -1176,6 +1086,7 @@ def research_page() -> None:
     # ------------------------------------------------------------- the corridor
     st.subheader(T["s1"], anchor="corridor")
     st.caption(T["cap_short_corridor"])
+    st.html(dashboard.strip_html(TILES, LANG))
     lo, hi = daily["date"].min().to_pydatetime(), daily["date"].max().to_pydatetime()
     # A fixed key keeps the chosen range when the language, and so the label,
     # changes.
@@ -1339,7 +1250,8 @@ def research_page() -> None:
                       for _, r in hz.iterrows()],
         T["c_pin90"]: fmt_col(hz["pinball_q90"], 2)})
 
-    t1, t2 = st.columns(2)
+    tables = st.expander(T["show_tables"])
+    t1, t2 = tables.columns(2)
     with t1:
         st.markdown(f"**{T['tb_rmse']}**")
         show_table("dl_r2", r2_view, rmse_raw)
@@ -1348,7 +1260,7 @@ def research_page() -> None:
         # Only R² is coloured: a negative DM statistic means the model wins, so a
         # red/blue sign colour would read backwards there.
         show_table("dl_dm", dm_view, dm_long, signed=[T["c_r2_bench"]], height=320)
-    t3, t4 = st.columns(2)
+    t3, t4 = tables.columns(2)
     with t3:
         st.markdown(f"**{T['tb_cov']}**")
         show_table("dl_cov", cov_view, cov_raw)
@@ -1468,6 +1380,7 @@ def research_page() -> None:
     with i2:
         st.markdown(f"**{T['tb_rival']}**")
         show_table("dl_rival", rival_view, rival, signed=[T["c_r2_all"], T["c_r2_24"]])
+    day_type_panel()
 
     st.divider()
 
@@ -1478,13 +1391,14 @@ def research_page() -> None:
     CTEST = pd.read_csv(PROC / "confidence_tests.csv")
     CGROUP = {"all": T["g_all"], "turn days": T["g_turn_days"], "other days": T["g_other"],
               "2024+": "2024+"}
-    show_table("dl_conf", pd.DataFrame({
-        T["c_group"]: CONF["group"].map(CGROUP),
-        T["c_level"]: CONF["level"].map(level_label),
-        T["c_n"]: CONF["n"].astype(str),
-        T["c_mae"]: fmt_col(CONF["mae_bp"], 2),
-        T["c_cov80"]: fmt_col(100 * CONF["cover80"], 0) + "\u00a0%",
-        T["c_spread"]: fmt_col(CONF["mean_spread_bp"], 2)}), CONF, height=300)
+    with st.expander(T["show_tables"]):
+        show_table("dl_conf", pd.DataFrame({
+            T["c_group"]: CONF["group"].map(CGROUP),
+            T["c_level"]: CONF["level"].map(level_label),
+            T["c_n"]: CONF["n"].astype(str),
+            T["c_mae"]: fmt_col(CONF["mae_bp"], 2),
+            T["c_cov80"]: fmt_col(100 * CONF["cover80"], 0) + "\u00a0%",
+            T["c_spread"]: fmt_col(CONF["mean_spread_bp"], 2)}), CONF, height=300)
     rho = (CTEST[(CTEST["test"] == "spearman") & (CTEST["spread"] == "naive, AR(1), LASSO")]
            .set_index("group")["value"])
     icov = (CTEST[(CTEST["metric"] == "coverage") & (CTEST["group"] == "all")]
@@ -1560,7 +1474,8 @@ def research_page() -> None:
     qe_tv = TV[TV["type"] == "quarter-end"]
     by_m = {m: g for m, g in qe_tv.groupby("method")}
     mod, nv = by_m["calibrated model"], by_m["naive range"]
-    v1, v2 = st.columns(2)
+    vt = st.expander(T["show_tables"])
+    v1, v2 = vt.columns(2)
     with v1:
         st.markdown(f"**{T['tv_qe']}**")
         show_table("dl_value_qe", value_table("quarter-end"), qe_tv)
@@ -1577,15 +1492,16 @@ def research_page() -> None:
     HARD = pd.read_csv(PROC / "turn_quantiles_horizon.csv")
     HARD = HARD[(HARD["horizon"] == 1) & HARD["q90_cal"].notna()].assign(
         over=lambda f: f["y"] - f["q90_cal"]).sort_values("over", ascending=False)
-    st.markdown(f"**{T['hard_title']}**")
+    vt.markdown(f"**{T['hard_title']}**")
     top = HARD.head(5)
-    show_table("dl_hard", pd.DataFrame({
-        T["an_date"]: date_col(pd.to_datetime(top["date"])),
-        T["c_type"]: top["type"].map(lambda k: T[f"turn_{k}"]),
-        T["an_print"]: fmt_col(top["y"], 0, sign=True),
-        T["hard_line"]: fmt_col(top["q90_cal"], 1, sign=True),
-        T["hard_over"]: fmt_col(top["over"], 1, sign=True)}), HARD,
-               signed=[T["hard_over"]])
+    with vt:
+        show_table("dl_hard", pd.DataFrame({
+            T["an_date"]: date_col(pd.to_datetime(top["date"])),
+            T["c_type"]: top["type"].map(lambda k: T[f"turn_{k}"]),
+            T["an_print"]: fmt_col(top["y"], 0, sign=True),
+            T["hard_line"]: fmt_col(top["q90_cal"], 1, sign=True),
+            T["hard_over"]: fmt_col(top["over"], 1, sign=True)}), HARD,
+                   signed=[T["hard_over"]])
     st.caption(T["hard_cap"].format(n=len(HARD), k=int((HARD["over"] > 0).sum())))
 
     st.divider()
@@ -1635,20 +1551,16 @@ PAGES = {"forecast": (forecast_page, "tab_forecast", ":material/show_chart:"),
 # "all" renders every page in one run, for the tests that check the whole app
 # at once; AppTest cannot switch between function pages.
 ONLY = os.environ.get("REPO_PAGE", "forecast")
+NAV: dict = {}
 if ONLY == "all":
     for fn, _, _ in PAGES.values():
         fn()
 else:
-    st.navigation([st.Page(fn, title=T[key], icon=icon, url_path=k, default=(k == ONLY))
-                   for k, (fn, key, icon) in PAGES.items()], position="top").run()
+    NAV.update({k: st.Page(fn, title=T[key], icon=icon, url_path=k, default=(k == ONLY))
+                for k, (fn, key, icon) in PAGES.items()})
+    st.navigation(list(NAV.values()), position="top").run()
 
 # ----------------------------------------------------------------- footer
 st.divider()
 st.markdown(T["footer_sources"])
 st.html(f'<p class="disclaimer">{T["disclaimer"]}</p>')
-st.markdown(f"**{T['dl_title']}**")
-dl_cols = st.columns(4)
-for i, (key, frame) in enumerate(TABLES.items()):
-    dl_cols[i % 4].download_button(T.get(key, key), frame.to_csv(index=False).encode("utf-8"),
-                                   file_name=f"{key[3:]}.csv", mime="text/csv",
-                                   key=f"download_{key}", width="stretch")
