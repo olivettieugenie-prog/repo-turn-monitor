@@ -496,7 +496,7 @@ EN: dict[str, object] = {
     "tt_srf": "SRF take-up, bn",
     "cap_srf": (
         "The dashed line is the Standing Repo Facility (SRF) rate, from the "
-        "Fed's implementation notes, 43 since July 2021, each linked in "
+        "Fed's implementation notes, {n} since July 2021, each linked in "
         "data/srf_rates.csv: a minimum bid rate until October 2025 and a fixed "
         "full-allotment rate since December 2025, always at the top of the "
         "target range. The bars are daily take-up from the New York Fed "
@@ -1155,7 +1155,7 @@ FR: dict[str, object] = {
     "cap_srf": (
         "La ligne en tirets est le taux de la facilité permanente de prise en "
         "pension (Standing Repo Facility, SRF), tiré des notes de mise en œuvre "
-        "de la Fed, 43 depuis juillet 2021, chacune référencée dans "
+        "de la Fed, {n} depuis juillet 2021, chacune référencée dans "
         "data/srf_rates.csv : un taux minimal de soumission jusqu'en octobre "
         "2025, puis un taux fixe à allocation intégrale depuis décembre 2025, "
         "toujours égal au haut de la fourchette cible. Les barres donnent le "

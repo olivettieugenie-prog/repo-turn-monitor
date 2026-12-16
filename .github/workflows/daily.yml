@@ -10,21 +10,10 @@ name: Daily forecast
 # row for the same target, which the app ignores (latest run per target
 # date), and the concurrency group below keeps the two from overlapping.
 #
-# Why these minutes: with the cron at :30, the 9 November run started nine
-# hours late and the 10 November run had not started by 18:50 UTC. GitHub
-# delays scheduled runs under load, most at the start of the hour, and may
-# drop queued ones; its documented mitigation is an off-peak minute. A
-# commit that changes the cron also re-registers the schedule.
-# https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows
-#
-# Late starts are still the norm: from 9 November to 10 December 2026 every
-# scheduled run started 1 to 22 hours after the slot before it (median 7.5
-# hours), and the two slots slip together, so more slots would not help.
-# The forecast does not depend on the start time: inputs stop at the as-of
-# date (SOFR of D-1), and SOFR for the target D is only published at about
-# 8:00 a.m. ET on D+1. The app checks every row against that publication time
-# and shows whether the forecast was issued before the print
-# (desk.issued_before_print).
+# GitHub starts scheduled runs late (1 to 22 hours in Nov-Dec 2026), so a
+# forecast is often written after its settlement day. The Track record page
+# reports this: issued before the print, and ready by 10:00 a.m. ET on the
+# day. Incident history is in docs/research-notes.md.
 on:
   schedule:
     - cron: "37 14 * * 1-5"

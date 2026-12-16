@@ -1,0 +1,10 @@
+# Exact versions the test suite passed with on 16 Dec 2026 (Python 3.13 and
+# the 3.12 CI runner). requirements.txt and requirements-dev.txt stay loose
+# for the deployed app; use this file to reproduce the submitted results.
+altair==6.4.0
+numpy==2.5.3
+pandas==3.0.5
+requests==2.34.2
+scikit-learn==1.10.0
+scipy==1.18.1
+streamlit==1.68.0

@@ -2,7 +2,7 @@
 
 Full record of the analysis behind the app, moved here from the front README on 16 December 2026. Individual project for Machine Learning with R (emlyon, 1BLAML).
 
-The app forecasts where SOFR will print against the top of the Fed's target range on the coming month-ends and quarter-ends, up to three weeks ahead, with ranges tested on past turns. Ordinary days are shown for context only: beyond a few days the model adds nothing to a simple autoregression. It grew out of the research question below, and this file records that analysis.
+The app forecasts where SOFR will print against the top of the Fed's target range on the coming month-ends and quarter-ends, up to 15 settlement days ahead, with ranges tested on past turns. Ordinary days are shown for context only: beyond a few days the model adds nothing to a simple autoregression. It grew out of the research question below, and this file records that analysis.
 
 ## Original research question
 
@@ -32,9 +32,11 @@ Which public factors explain the daily gap between SOFR and the Fed's administer
     python src/backtest_carry.py   # the cash placement rule
     python src/turn_value.py       # what the 90% line is worth over a turn
     python src/confidence.py       # does disagreement between forecasts flag hard days?
+    python src/importance.py       # permutation importance, read by the Research page
+    python -m unittest discover -s tests -v   # the test suite, also run by .github/workflows/tests.yml
     streamlit run app.py           # the app
 
-The app reads only the files in `data/processed`, so it starts without refitting anything.
+The app refits nothing at start. It reads the frozen backtest tables in `data/processed` and, from the `data` branch (`src/live_feed.py`), the live log, the forward path and its archive, the rebuilt daily table and SRF take-up, with local fallbacks.
 
 ## Design and language
 
@@ -50,13 +52,13 @@ The page switches between English and French from the control at the top right; 
 
 ## Live forecast
 
-`src/forecast_next.py` downloads every required series again, rebuilds the daily table in a scratch directory (`.live_work/`, so the committed files are untouched), fits the same two-stage model on the latest 500 days and forecasts the deviation for the next settlement day, with the 80% interval from the last 250 walk-forward errors. Each run appends one row to `data/live/forecast.csv`, and fills in the realised value of every earlier row whose target date has since been published. `tests/test_live.py` checks that the live feature row, model fit and SOFR mapping reproduce `model_lasso.py` and `build_dataset.py` exactly.
+`src/forecast_next.py` downloads every required series again, rebuilds the daily table in a scratch directory (`.live_work/`, so the committed files are untouched), fits the same two-stage model on the latest 500 days and forecasts the deviation for the next settlement day (the backtest refits every 60 observations on the preceding 500; the live job refits on every run), with the 80% interval from the last 250 walk-forward errors. Each run appends one row to `data/live/forecast.csv`, and fills in the realised value of every earlier row whose target date has since been published. `tests/test_live.py` checks that the live feature row, model fit and SOFR mapping reproduce `model_lasso.py` and `build_dataset.py` exactly.
 
     REPO_SKIP_FRED=1 python src/forecast_next.py
 
 `.github/workflows/daily.yml` is scheduled at 14:37 UTC on weekdays, with a backup at 15:47 UTC, off the busy start of the hour (it also runs by hand through workflow_dispatch). It commits the log, the 20-day forward path (`data/live/forward.csv`) and the forward-path archive (`data/live/forward_archive.csv`, below) to the `data` branch, so main's history carries no daily commits. The app reads these files from GitHub, hourly, and falls back to local copies.
 
-GitHub starts scheduled runs late. From 9 November to 10 December 2026 every scheduled run began 1 to 22 hours after its slot, median 7.5 hours, and both slots slipped together. The forecast does not depend on the start time, because its inputs stop at the as-of date, and SOFR for the target day is only published at about 8:00 a.m. ET the next business day. `desk.issued_before_print` checks every logged forecast against that publication time, and the Track record tab shows the result; on 10 December 2026, 21 of 21 target days had been forecast before their print.
+GitHub starts scheduled runs late. From 9 November to 10 December 2026 every scheduled run began 1 to 22 hours after its slot, median 7.5 hours, and both slots slipped together. The daily forecast's inputs stop at the as-of date, and SOFR for the target day is only published at about 8:00 a.m. ET the next business day, so every scored forecast so far was issued before its print (24 of 24 on 16 December). That is not the same as useful to a desk: by 16 December none of the 24 first runs was ready by 10:00 a.m. ET on the settlement day, six first ran after the day had ended, and 2 December was never forecast. The Track record page reports all three counts (`desk.timing`). The log's `run_time_utc` is taken before the download and fit; from 17 December `finished_utc` records when the row was written.
 
 ### Forward-path archive
 
@@ -101,7 +103,7 @@ The path's range holds 70% to 90% of outcomes on ordinary days up to 15 settleme
 
 ## Turn quantiles
 
-The desk question is what the next month-end, quarter-end or year-end will cost. `src/turn_quantiles.py` forecasts SOFR minus the top of the target range on turn days at the 50th, 90th and 95th percentiles, with linear quantile regression (scikit-learn `QuantileRegressor`, solver `highs`, no penalty) on a quarter-end flag and past-only scarcity state: lagged ON RRP, lagged TGA and the trailing 60-day median spread. Each turn is forecast walk-forward from a fit on earlier turns only. Year-ends, 8 in the data, get no model.
+The desk question is what the next month-end, quarter-end or year-end will cost. `src/turn_quantiles.py` forecasts SOFR minus the top of the target range on turn days at the 50th, 90th and 95th percentiles, with linear quantile regression (scikit-learn `QuantileRegressor`, solver `highs`, no penalty) on a quarter-end flag and past-only scarcity state: lagged ON RRP, lagged TGA and the trailing 60-day median spread. At one day ahead the fit also takes the last print (below). Each turn is forecast walk-forward from a fit on earlier turns only. Year-ends, 8 in the data, get no model.
 
 Against the empirical quantiles of earlier turns of the same type, the model wins at every quantile for both turn types (paired pinball-loss tests, p ≤ 0.05; at most 0.001 except the month-end 95th percentile). Against the pooled 80% interval method mapped to the same quantiles it loses on the month-end median (p = 0.015) and is level otherwise. Fitting on the last 500 days only is worse everywhere. Scores in `data/processed/turn_quantile_scores.csv`.
 
@@ -127,11 +129,11 @@ Calibration removes the under-coverage of the upper quantiles, and overshoots a 
 | quarter-end | 10 | 16 | 43.8% | 43.8% | raw |
 | quarter-end | 15 | 16 | 56.2% | 56.2% | raw |
 
-Where the shift does not bring the share closer to 50%, the raw median stays, and the app marks it with a dagger and states the bias next to the turn forecasts (`data/processed/turn_median_bias.csv`).
+Where the shift does not bring the share closer to 50%, the raw median stays. That choice was made by looking at the same out-of-sample turns it is then scored on, so the deployed median's record is a retrospective selection; the calibrated 90th and 95th percentiles are not affected. When it applies, and the app marks it with a dagger and states the bias next to the turn forecasts (`data/processed/turn_median_bias.csv`).
 
 The one-day fit also takes the last print, SOFR minus the top of the range on the forecast date, because on the eve of a turn the pressure is already visible in it (tested in the second pass, below). The other horizons keep the four inputs above.
 
-The app uses the calibrated quantiles at the horizon closest to the settlement days left until each turn (15 days for anything further out, since no longer horizon is scored), in the Next turns panel and for turn days in the calculator, and shows that horizon's walk-forward coverage beside each forecast.
+The app uses the calibrated quantiles at the horizon closest to the settlement days left until each turn, in the Next turns panel and for turn days in the calculator, and shows that horizon's walk-forward coverage beside each forecast. A turn more than 15 settlement days away shows no line ("outside tested horizon"), and the calculator declines a window that holds one: reusing the 15-day fit there would look like a validated forecast. Live, the turn state takes ON RRP and TGA as of the forecast's as-of date (`roll_cost.cutoff_scarcity`), as the backtest does. One timing gap remains in the backtest: its TGA for the forecast date is published at 4:00 p.m. ET the next day, after a morning forecast would be made.
 
 ## Naive benchmark
 
@@ -210,7 +212,7 @@ A window touching an FOMC decision or its effective day is not priced, because t
 
 ## Standing Repo Facility data
 
-`data/srf_rates.csv` lists the Standing Repo Facility rate from all 43 FOMC implementation notes since the facility opened on 28 July 2021, each with its URL: a minimum bid rate through October 2025 and a fixed full-allotment rate from December 2025, always equal to the top of the target range. `src/fetch_srf.py` checks that equality on every effective date and writes daily take-up from the New York Fed markets API (`/api/rp/results/search.json`, repo operations from 29 July 2021) to `data/processed/srf_takeup.csv`. The API's range query carries no rate, which is why the notes are the source. The corridor chart draws the rate as a dashed line with a take-up panel below.
+`data/srf_rates.csv` lists the Standing Repo Facility rate from every FOMC implementation note since the facility opened (44 to 10 December 2026) on 28 July 2021, each with its URL: a minimum bid rate through October 2025 and a fixed full-allotment rate from December 2025, always equal to the top of the target range. `src/fetch_srf.py` checks that equality on every effective date and writes daily take-up from the New York Fed markets API (`/api/rp/results/search.json`, repo operations from 29 July 2021) to `data/processed/srf_takeup.csv`. The API's range query carries no rate, which is why the notes are the source. The corridor chart draws the rate as a dashed line with a take-up panel below.
 
 ## Data
 
@@ -401,9 +403,32 @@ The pre-month-end flag (last three settlement days before a month-end) was teste
 
 The daily job now refreshes Standing Repo Facility take-up (`fetch_srf.py --takeup-only`, written to `data/live/srf_takeup.csv` on the data branch). A failed fetch keeps the last file and does not block the forecast. Before this the app's take-up tile showed the one-off snapshot of 6 November 2026.
 
-The live record shows its bias, printed minus forecast, beside the mean error, on the Forecast hero card and on Track record.
+The live record shows its bias, printed minus forecast, beside the mean error on Track record.
 
-Track record gains "When is the model wrong?": one-day backtest errors by kind of target day (`desk.error_by_day_type`). From 2024 the model's mean absolute error on month-end turns is 3.59 bp against 4.79 for AR(1) and 4.53 for naive, with a bias of +2.15 bp (prints above the forecast). On the 1 to 3 days before a turn it does no better than naive (1.76 against 1.77 bp). Over the full sample from May 2020 it loses to naive on turns (2.80 against 2.50 bp), the 2020 to 2021 weakness reported above.
+Research gains "When is the model wrong?": one-day backtest errors by kind of target day (`desk.error_by_day_type`). From 2024 the model's mean absolute error on month-end turns is 3.59 bp against 4.79 for AR(1) and 4.53 for naive, with a bias of +2.15 bp (prints above the forecast). On the 1 to 3 days before a turn it does no better than naive (1.76 against 1.77 bp). Over the full sample from May 2020 it loses to naive on turns (2.80 against 2.50 bp), the 2020 to 2021 weakness reported above.
+
+## Peer review (16 December 2026)
+
+An independent review with OpenAI Codex checked the repository, the live log and the reported numbers. Each critical and high finding was checked against the code and the data before anything changed. All of the ones below were confirmed; none was disproved.
+
+**Two live scorecards.** The Forecast page shows a SOFR level and range in percent, but the Track record scored the model's own target, the capped gap to the 60-day median, with the realised Fed range. On 10 December 2026 the forecast assumed a 4.00% top (the 9 December hike was not yet in the rate table, and the row was flagged unconfirmed), showed 3.88% to 3.93%, and SOFR printed 4.15%; the deviation score still counted a hit. Track record now leads with the published-SOFR score: 19 of 24 prints inside the shown range (20 of 24 on the deviation), mean error of the shown level 2.44 bp against 2.54 bp for the last published SOFR (1.46 against 1.58 bp on the deviation). `tests/test_live.py` pins the 10 December case. The log adds `hit_level`, `naive_bp`, `naive_sofr_pct` and `finished_utc`; forecast columns are never rewritten.
+
+**Timing.** The +6.2 bp line quoted for 30 November was issued at 23:57 ET on 30 November, after the settlement day. The last forecast for that turn made before it was +6.5 bp (run of 27 November, 18:46 ET); the print was +3.0 bp. See Live forecast above for the counts against a 10:00 a.m. ET cutoff.
+
+**A calendar-only benchmark for turns.** The naive range pools month-end and quarter-end errors. A rule that knows the calendar, today's 60-day median plus the 90th percentile of the premium (spread minus its own 60-day median) on earlier turns of the same type, matches the model's quarter-end coverage (16, 16, 16 and 15 of 16 at 1, 5, 10 and 15 days). On p90 pinball loss the model is lower at every horizon (`turn_naive_ranges.csv`, method `historical premium`):
+
+| p90 pinball, bp | 1 day | 5 | 10 | 15 |
+|---|---|---|---|---|
+| month-end: model / naive range / premium | 0.92 / 0.81 / 1.70 | 1.29 / 1.31 / 1.72 | 1.36 / 1.05 / 1.77 | 1.36 / 1.50 / 1.82 |
+| quarter-end: model / naive range / premium | 0.76 / 1.59 / 1.51 | 1.30 / 2.25 / 1.51 | 1.43 / 2.27 / 1.52 | 1.32 / 2.02 / 1.53 |
+
+Paired per-turn differences with a bootstrap over turns (`turn_paired_q90.csv`): against the premium the 95% interval excludes zero on month-ends at every horizon and on quarter-ends at one day (−0.75 bp, −1.22 to −0.29), not at 5 to 15 days. Against the naive range no interval excludes zero; naive has lower loss on month-ends at 1 and 10 days. Each turn appears at four horizons, so the cells are not independent.
+
+**Ablation** (`turn_ablation.csv`, same walk-forward and calibration, p90 pinball on the same turns). The calendar flag alone is poor on month-ends (2.74 bp, coverage 48%). Adding the 60-day median does most of the work there (1.00 to 1.46 bp), though not on quarter-ends. ON RRP and TGA do not help consistently: worse on month-ends at 1, 5 and 10 days, better at 15, better or flat on quarter-ends. The last print at one day lowers loss from 1.14 to 0.92 bp on month-ends and from 1.18 to 0.76 bp on quarter-ends. Calibration raises month-end loss at 1 and 5 days and lowers it at 10 and 15, and lifts month-end 90th-percentile coverage from 73 to 80% raw to 90 to 98%.
+
+**Smaller corrections.** Turns beyond 15 settlement days show no line. The live turn state uses ON RRP and TGA at the data cutoff. The rate-table count is computed. A test workflow runs on every push, and `requirements-lock.txt` pins the versions the tests passed with.
+
+**Reported as found, not changed.** The 46% figure for 17 September 2019 is its share of the squared deviations of the raw spread from its sample mean; nine daily targets are capped at ±25 bp. The one-day DM gain is significant from 2024 (R² against AR(1) +0.129, p = 0.0002, 703 days) but not over the whole sample (+0.044, p = 0.26, 1,605 days), and the 2024 start was chosen after looking. On all month-end turns the daily model loses to naive over the full sample (2.80 against 2.50 bp) and wins from 2024 (3.59 against 4.53). Tree models in the rival table used fixed hyperparameters while the linear models were cross-validated, so they test those specifications, not tree methods in general. The December feature searches made more comparisons than the five flags the Bonferroni correction covers. The historical turn table converts spreads to SOFR with the realised Fed range, so its SOFR levels are conditional on the realised policy path. The carry backtest is a hypothetical allocation, not executed trades. Standardisation and the AR first stage are fitted before the inner time-series CV of the LASSO penalty, so inner folds share preprocessing; the outer walk-forward holdout is clean.
 
 ## Extensions left out for lack of time
 
@@ -423,7 +448,7 @@ Done (December 2026): three pages with the answer first; forward-path archive wi
 
 Done earlier: data pipeline with no-look-ahead assertions; walk-forward two-stage LASSO with a Diebold-Mariano test against AR(1); carry backtest; 80% prediction intervals; rival specifications and permutation importance; the daily live forecast committed to the `data` branch by GitHub Actions; and the Streamlit app in English and French with the desk view, next turns, the term-versus-roll calculator and the Standing Repo Facility. The test suite runs the app through AppTest in both languages and themes.
 
-Next: the written report (1 to 3 pages, per the project specification).
+Next: the written report (two pages at most, per the course instructions of 16 December 2026).
 
 ## The administered-rate table
 
@@ -441,4 +466,4 @@ FRED times out from the author's network and is optional.
 
 ## LLM use
 
-Claude (Anthropic) is used for planning, code drafting and review. Prompts and decisions are logged for the report.
+Claude (Anthropic), in chat and through Claude Code, was used for data collection, code drafting, debugging and exploratory analysis. OpenAI Codex was used on 16 December 2026 for an independent review of the repository, the forecast timing, the benchmarks and the reported results; its findings are listed under Peer review below, with what was confirmed and changed. No prompt log is committed.

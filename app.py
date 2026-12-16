@@ -1582,7 +1582,7 @@ def research_page() -> None:
                     else T["calc_note"].split(". ", 1)[-1])
     with st.expander(T["m_corridor"]):
         st.markdown(T["cap1"])
-        st.markdown(T["cap_srf"])
+        st.markdown(T["cap_srf"].format(n=len(SRF_RATES)))
     with st.expander(T["m_calendar"]):
         st.markdown(T["cap2"])
     with st.expander(T["m_model"]):
