@@ -444,6 +444,12 @@ def hero_column() -> None:
             st.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
                                                   lo=n(r["implied_sofr_lo_pct"], 2),
                                                   hi=n(r["implied_sofr_hi_pct"], 2)))
+            # SOFR for the target is out at 8:00 a.m. ET the next business day:
+            # after that this card shows a forecast of a rate already published.
+            if not os.environ.get("REPO_TODAY") and \
+                    pd.Timestamp.now(tz="UTC") >= desk.print_time_utc(r["target_date"]):
+                st.caption(T["hero_print_passed"].format(
+                    when=desk.run_time_et(str(desk.print_time_utc(r["target_date"])), LANG)))
             if int(r.get("range_unconfirmed", 0) or 0):
                 st.warning(T["hero_unconfirmed"])
             # The live record is Track record's question: one line and a link.
@@ -531,8 +537,8 @@ def run_status() -> None:
 
 def turn_cards(past_only: bool = False) -> None:
     """Forecast shows the next turns with today's line. Track record shows
-    the last turn that printed, scored against the 90% line the app showed
-    the day before."""
+    the last turn that printed, scored against the last 90% line issued
+    before 10:00 a.m. ET on the turn day."""
     cards = []
     past = daily[daily["month_end"] == 1].dropna(subset=["spread_hi_bp"])
     if past_only and len(past):
@@ -542,9 +548,13 @@ def turn_cards(past_only: bool = False) -> None:
         q90 = None
         if ARCH_SCORED is not None:
             a = ARCH_SCORED[(ARCH_SCORED["date"] == last["date"]) & ARCH_SCORED["q90_bp"].notna()]
+            # The last line a desk could have used: issued before 10:00 a.m. ET
+            # on the turn day. A run after that (30 Nov 2026: 23:57 ET) is not
+            # a forecast a trader could act on.
+            cut = desk.desk_cutoff_utc(last["date"])
+            a = a[pd.to_datetime(a["run_time_utc"], utc=True) < cut]
             if len(a):
-                q90 = float(a.sort_values(["h", "run_time_utc"], ascending=[True, False])
-                             .iloc[0]["q90_bp"])
+                q90 = float(a.sort_values("run_time_utc").iloc[-1]["q90_bp"])
         cards.append({"date": last["date"], "kind": kind, "printed_bp": float(last["spread_hi_bp"]),
                       "q90_bp": q90})
     hist = roll_cost.year_end_history(daily)["printed_bp"]
@@ -848,7 +858,8 @@ def turns_panel() -> None:
                    column_config={T[k]: st.column_config.TextColumn(width=w)
                                   for k, w in widths.items()})
         # Does the calibrated range beat the naive range at this turn's horizon?
-        cmp_turn = next(((d, k) for d, k in turns if k in ("month-end", "quarter-end")), None)
+        cmp_turn = next(((d, k) for d, k in turns if k in ("month-end", "quarter-end")
+                         and roll_cost.tested(roll_cost.days_until(STATE, d))), None)
         if cmp_turn is not None:
             d1, k1 = cmp_turn
             h1 = roll_cost.turn_quantiles(COEFS, k1, STATE.scarcity, STATE.base_bp,
@@ -880,7 +891,7 @@ def turns_panel() -> None:
         # table above and the analog table, the words from a fixed template.
         d0, k0 = turns[0]
         left0 = roll_cost.days_until(STATE, d0)
-        q0 = (None if k0 == "year-end" else
+        q0 = (None if k0 == "year-end" or not roll_cost.tested(left0) else
               roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left0, POLICY))
         an0 = analogs.analogs(daily, {**STATE.scarcity, "base_bp": STATE.base_bp}, k0, today())
         note = desk.client_note(k0, d0, left0, q0, an0["printed_bp"], LANG)

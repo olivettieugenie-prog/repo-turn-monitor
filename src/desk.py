@@ -102,8 +102,10 @@ def client_note(kind: str, date, days_left: int, q: dict | None, analog_bp: pd.S
     n = lambda x, dec=1, sign=True: num(x, dec, lang, sign)  # noqa: E731
     args = {"Kind": t[f"note_kind_{kind}"], "days": days_left, "date": long_date(date, lang),
             "kinds": t[f"turns_{kind}"], "a": n(analog_bp.min(), 0), "b": n(analog_bp.max(), 0)}
-    if kind == "year-end" or q is None:
+    if kind == "year-end":
         return t["client_line1_ye"].format(**args) + "\n" + t["client_line2_ye"].format(**args)
+    if q is None:   # beyond the tested horizons: analogs only, no model line
+        return t["client_line1_far"].format(**args) + "\n" + t["client_line2"].format(**args)
     args.update(q50=n(q["q50"]), q90=n(q["q90"]))
     return t["client_line1"].format(**args) + "\n" + t["client_line2"].format(**args)
 

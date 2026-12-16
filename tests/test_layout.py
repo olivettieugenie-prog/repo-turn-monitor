@@ -129,7 +129,7 @@ class LayoutTest(unittest.TestCase):
                         col = T["c_version"] if T["c_version"] in v.columns else v.columns[0]
                         self.assertEqual(v.iloc[0][col], T["naive_label"])
                     caps = " ".join(c.value for c in at.caption)
-                    self.assertIn(T["turns_vs_naive"].split("{")[0], caps)
+                    self.assertIn(T["bm_lead"].split("{")[0], caps)   # turn benchmarks vs naive
 
     def test_forward_panel_without_a_path(self):
         os.environ["REPO_FORWARD_LOCAL"] = str(Path(self.tmp.name) / "none.csv")

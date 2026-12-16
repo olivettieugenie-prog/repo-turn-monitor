@@ -120,6 +120,7 @@ class TurnsAppTest(unittest.TestCase):
                     self.assertNotIn(T["calc_central"], [m.label for m in at.metric])
                     note = at.code[0].value
                     self.assertTrue(note.startswith(T["note_kind_month-end"]))
+                    self.assertIn(T["client_line1_far"].split("{date}")[1].split(",")[0], note)
                     self.assertEqual(len(note.split("\n")), 2)
                     self.assertGreaterEqual(len(at.expander), 2)        # about, analogs
                     self.assertGreaterEqual(len(at.dataframe), 3)       # turns, analogs, rules

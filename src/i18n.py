@@ -520,7 +520,7 @@ EN: dict[str, object] = {
     ),
 
     # 2. calendar
-    "s2": "Calendar pressure only bites when reserves are scarce",
+    "s2": "Turn premiums vary across funding regimes",
     "ax_bp": "basis points",
     "ax_rrp": "USD bn, daily average",
     "tt_year": "year",
@@ -1179,7 +1179,7 @@ FR: dict[str, object] = {
         "491 taux servis observés directement."
     ),
 
-    "s2": "Les effets de calendrier ne jouent que lorsque les réserves sont rares",
+    "s2": "Les primes d'échéance varient selon le régime de liquidité",
     "ax_bp": "points de base",
     "ax_rrp": "Md USD, moyenne quotidienne",
     "tt_year": "année",
@@ -1375,8 +1375,8 @@ EN.update({
     "hero_rec_mae": "Mean error {e} bp against {nv} bp for naive, over {m} days. Bias {b} bp (printed minus forecast).",
     "cards_aria": "Last turn and the next ones",
     "card_printed": "printed {v} bp",
-    "card_held": "at or below the 90% line ({q} bp)",
-    "card_broke": "above the 90% line ({q} bp)",
+    "card_held": "at or below the last 90% line issued by 10:00 a.m. ET ({q} bp)",
+    "card_broke": "above the last 90% line issued by 10:00 a.m. ET ({q} bp)",
     "card_noline": "no 90% line archived",
     "card_awaiting": "awaiting print",
     "card_line": "90% line {v} bp · SOFR {s}%",
@@ -1523,8 +1523,8 @@ FR.update({
     "hero_rec_mae": "Erreur moyenne {e}\u00a0pb contre {nv}\u00a0pb pour le naïf, sur {m}\u00a0jours. Biais {b}\u00a0pb (publié moins prévu).",
     "cards_aria": "Dernière échéance et les suivantes",
     "card_printed": "publié {v} pb",
-    "card_held": "sous la ligne à 90 % ({q} pb)",
-    "card_broke": "au-dessus de la ligne à 90 % ({q} pb)",
+    "card_held": "sous la dernière ligne à 90 % émise avant 10 h New York ({q} pb)",
+    "card_broke": "au-dessus de la dernière ligne à 90 % émise avant 10 h New York ({q} pb)",
     "card_noline": "pas de ligne à 90 % archivée",
     "card_awaiting": "en attente",
     "card_line": "ligne à 90 % {v} pb · SOFR {s} %",
@@ -1782,6 +1782,9 @@ EN.update({
         "2026 hike missed in SOFR only. Naive: last value carried forward."
     ),
     "dl_bench": "Turn benchmarks",
+    "client_line1_far": ("{Kind} is in {days} settlement days ({date}), beyond the 15 days the "
+                         "turn model is tested on, so no model line is given yet."),
+    "hero_print_passed": "Published {when} (New York); awaiting the next run.",
     "outside_tested": "Outside tested horizon",
     "outside_tested_cap": "The turn model is tested up to {max} settlement days ahead. A line appears once the turn is that close.",
     "calc_untested": ("The window holds a turn more than {max} settlement days away ({dates}). The turn "
@@ -1827,6 +1830,9 @@ FR.update({
         "le 10 déc. 2026 raté en SOFR seulement. Naïf : dernière valeur reconduite."
     ),
     "dl_bench": "Comparaison des prévisions d'échéance",
+    "client_line1_far": ("{Kind} tombe dans {days} jours de règlement ({date}), au-delà des 15 "
+                         "jours sur lesquels le modèle est testé : pas encore de ligne du modèle."),
+    "hero_print_passed": "Publié le {when} (New York) ; en attente du prochain calcul.",
     "outside_tested": "Hors de l'horizon testé",
     "outside_tested_cap": "Le modèle d'échéance est testé jusqu'à {max} jours de règlement. La ligne apparaît quand l'échéance est assez proche.",
     "calc_untested": ("La période contient une échéance à plus de {max} jours de règlement ({dates}). Le "
