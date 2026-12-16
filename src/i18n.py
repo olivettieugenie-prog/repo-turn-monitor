@@ -419,6 +419,10 @@ EN: dict[str, object] = {
         "This forecast is out of date: it targets {target}, more than one "
         "business day ago. The daily job may have failed."
     ),
+    "hero_unconfirmed": (
+        "FOMC decision not yet in the rate table: this level assumes an "
+        "unchanged target range."
+    ),
     "desk_unconfirmed": (
         "{target} follows an FOMC decision that is not yet in the "
         "administered-rate table, so the implied SOFR assumes an unchanged "
@@ -1070,6 +1074,10 @@ FR: dict[str, object] = {
     "desk_stale": (
         "Cette prévision n'est plus à jour : elle porte sur le {target}, il y a "
         "plus d'un jour ouvré. La tâche quotidienne a peut-être échoué."
+    ),
+    "hero_unconfirmed": (
+        "Décision du FOMC absente du tableau des taux : ce niveau suppose une "
+        "fourchette cible inchangée."
     ),
     "desk_unconfirmed": (
         "Le {target} suit une décision du FOMC qui ne figure pas encore dans "
