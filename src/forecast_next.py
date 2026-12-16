@@ -71,7 +71,8 @@ COLUMNS = [
     "target_lo", "target_hi", "base_bp", "implied_sofr_pct",
     "implied_sofr_lo_pct", "implied_sofr_hi_pct",
     "rrp_date", "rrp_bn", "d_rrp_bn", "tga_date", "tga_bn", "d_tga_bn",
-    "realised_bp", "realised_sofr_pct", "hit", "scored_at_utc",
+    "naive_bp", "naive_sofr_pct", "finished_utc",
+    "realised_bp", "realised_sofr_pct", "hit", "hit_level", "scored_at_utc",
 ]
 
 
@@ -160,9 +161,14 @@ def implied_sofr(d: pd.DataFrame, hi: float, dev_bp: float) -> tuple[float, floa
 
 # ---------------------------------------------------------------- score
 def score(live: pd.DataFrame, d: pd.DataFrame, now: str) -> pd.DataFrame:
+    """Fill the outcome of every row whose target has printed. Two scores:
+    `hit` tests the model's own target (capped deviation, realised top of the
+    range); `hit_level` tests the SOFR range the app displayed against the
+    published SOFR. They differ when the policy rate moves unannounced in the
+    table, as on 10 Dec 2026. Forecast columns are never rewritten."""
     if live.empty:
         return live
-    for c in ("realised_bp", "realised_sofr_pct", "hit", "scored_at_utc"):
+    for c in ("realised_bp", "realised_sofr_pct", "hit", "hit_level", "scored_at_utc"):
         if c not in live.columns:
             live[c] = np.nan
     live["scored_at_utc"] = live["scored_at_utc"].astype(object)
@@ -176,6 +182,14 @@ def score(live: pd.DataFrame, d: pd.DataFrame, now: str) -> pd.DataFrame:
         live.at[i, "realised_sofr_pct"] = float(known.at[t, "sofr"])
         live.at[i, "hit"] = int(r["lower_bp"] <= y <= r["upper_bp"]) if pd.notna(r["lower_bp"]) else np.nan
         live.at[i, "scored_at_utc"] = now
+    # Level score for every scored row, older rows included: it only reads
+    # columns stored at issuance and the published rate.
+    todo = live["realised_sofr_pct"].notna() & live["hit_level"].isna()
+    for i in live.index[todo]:
+        r = live.loc[i]
+        if pd.notna(r.get("implied_sofr_lo_pct")) and pd.notna(r.get("implied_sofr_hi_pct")):
+            live.at[i, "hit_level"] = int(r["implied_sofr_lo_pct"] - 1e-9 <= r["realised_sofr_pct"]
+                                          <= r["implied_sofr_hi_pct"] + 1e-9)
     return live
 
 
@@ -274,6 +288,12 @@ def main() -> int:
         "implied_sofr_hi_pct": hi + (base + f + qh) / 100,
         "rrp_date": rrp_date, "rrp_bn": rrp, "d_rrp_bn": drrp,
         "tga_date": tga_date, "tga_bn": tga, "d_tga_bn": dtga,
+        # The naive benchmark at issuance: today's deviation and today's SOFR.
+        "naive_bp": float(np.clip(d["dev_bp"].iloc[-1], -m.WINSOR_BP, m.WINSOR_BP)),
+        "naive_sofr_pct": float(d["sofr"].iloc[-1]),
+        # run_time_utc is taken before the download and the fit; this is when
+        # the row was written. The public time is the data-branch commit.
+        "finished_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
     row = {k: (round(v, 6) if isinstance(v, float) else v) for k, v in row.items()}

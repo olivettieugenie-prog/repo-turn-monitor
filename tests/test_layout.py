@@ -39,7 +39,7 @@ HEADING = {"forward": "fwd_title", "turns": "turns_title", "term-roll": "calc_ti
            "carry": "s4", "value": "s5", "method": "method_title"}
 # Tables the app shows with no live log: since the declutter pass (16 Dec 2026)
 # the table under the forward chart is gone and past year-ends sit in Research.
-TABLE_KEYS = ["dl_turns", "dl_analogs", "dl_ye", "dl_r2", "dl_dm", "dl_cov", "dl_turnscores",
+TABLE_KEYS = ["dl_bench", "dl_turns", "dl_analogs", "dl_ye", "dl_r2", "dl_dm", "dl_cov", "dl_turnscores",
               "dl_rival", "dl_daytype", "dl_conf", "dl_rules", "dl_value_qe", "dl_value_me",
               "dl_hard"]
 KEYS = ("REPO_LIVE_URL", "REPO_LIVE_LOCAL", "REPO_TODAY", "REPO_FORWARD_URL", "REPO_FORWARD_LOCAL")

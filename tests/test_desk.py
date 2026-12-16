@@ -60,7 +60,8 @@ def make_log(n: int, scored: int, target_end=TARGET, unconfirmed: int = 0) -> pd
     df["realised_bp"] = np.where(np.arange(n) < scored, y, np.nan)
     df["hit"] = np.where(np.arange(n) < scored,
                          ((y >= df["lower_bp"]) & (y <= df["upper_bp"])).astype(float), np.nan)
-    df["realised_sofr_pct"] = np.nan
+    # Published SOFR consistent with the deviation: same base, same top.
+    df["realised_sofr_pct"] = np.where(np.arange(n) < scored, 4.0 + (-11.0 + y) / 100, np.nan)
     df["scored_at_utc"] = ""
     return df
 

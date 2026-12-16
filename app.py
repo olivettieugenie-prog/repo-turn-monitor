@@ -203,6 +203,7 @@ def today() -> pd.Timestamp:
 
 LIVE, LIVE_SOURCE = load_live(os.environ.get("REPO_LIVE_URL", live_feed.RAW_URL),
                               os.environ.get("REPO_LIVE_LOCAL", str(live_feed.LOCAL)))
+LIVE_ALL = LIVE    # every run, for the timing score (first forecast per target)
 LIVE = live_feed.latest_per_target(LIVE) if LIVE is not None else None
 LIVE_ROW = LIVE.iloc[-1] if LIVE is not None else None
 
@@ -463,8 +464,10 @@ def hero_column() -> None:
             # The live record is Track record's question: one line and a link.
             s = LIVE.dropna(subset=["realised_bp"]) if LIVE is not None else None
             if s is not None and len(s):
+                # The SOFR range this card shows, scored against published SOFR.
+                lh = s.apply(desk.level_hit, axis=1)
                 line = T["hero_rec_line"].format(
-                    k=int(s["hit"].sum()), n=len(s),
+                    k=int(lh.sum()), n=int(lh.notna().sum()),
                     start=desk.long_date(LIVE["target_date"].min(), LANG))
                 text, _, link = line.rpartition(" · ")
                 if "track" in NAV:   # a link that stays in the tab and keeps the language
@@ -574,7 +577,8 @@ def turn_cards(past_only: bool = False) -> None:
 
 def with_naive(frame: pd.DataFrame) -> pd.DataFrame:
     """The naive forecast for each logged day: the deviation on its as-of
-    date carried forward. Rows logged from December 2026 carry it already."""
+    date carried forward. Rows logged from 17 Dec 2026 store it at issuance
+    (naive_bp); earlier rows get it from the daily table."""
     f = frame.copy()
     known = daily.set_index("date")["dev_bp"].clip(-25, 25)
     from_daily = pd.to_datetime(f["as_of_date"]).map(known)
@@ -616,27 +620,33 @@ def track_panel() -> None:
         if not len(s):
             st.caption(T["hz_none"])
             return
-        s = s.assign(before=[desk.issued_before_print(r, t)
-                             for r, t in zip(s["run_time_utc"], s["target_date"])])
+        # Two scorecards (peer review, 16 Dec 2026). Headline: the SOFR level
+        # and range the Forecast page showed, against published SOFR. Second:
+        # the model's own target, the capped deviation from the 60-day median.
+        lv = desk.level_scorecard(s, daily)
+        s = lv["frame"]
         e = (s["realised_bp"] - s["forecast_bp"]).abs()
         en = (s["realised_bp"] - s["naive_bp"]).abs()
-        k, m = int(s["hit"].sum()), len(s)
+        k, m = lv["hits"], lv["n"]
         lo, hi = desk.wilson(k, m)
-        # Three tiles: in range, mean error (with naive, gain and bias in its
-        # caption), issued before the print.
+        log = LIVE_ALL[LIVE_ALL["target_date"].isin(s["target_date"])]
+        tm = desk.timing(log)
         a1, a2, a4 = st.container(key="trk_kpis").columns(3)
         a1.metric(T["trk_k_hit"], f"{k}/{m}")
-        a1.caption(T["trk_k_hit_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
-        a2.metric(T["trk_k_mae"], n(e.mean(), 2))
-        bias = T["trk_bias_short"].format(b=n((s["realised_bp"] - s["forecast_bp"]).mean(), 2,
-                                               sign=True))
-        if pd.notna(en.mean()) and en.mean() > 0:
-            g = 100 * (1 - e.mean() / en.mean())
-            bias = T["gain_naive" if g >= 0 else "gain_naive_worse"].format(
-                nv=n(en.mean(), 2), g=n(abs(g), 0)) + " · " + bias
-        a2.caption(bias)
-        a4.metric(T["trk_k_time"], f"{int(s['before'].sum())}/{m}")
-        a4.caption(T["trk_k_time_cap"])
+        cap1 = T["trk_k_hit_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0))
+        cap1 += " · " + T["trk_dev_hits"].format(k=int(s["hit"].sum()), n=m)
+        if lv["misses_unconfirmed"]:
+            cap1 += " · " + T["trk_unconf_miss"].format(k=lv["misses_unconfirmed"])
+        a1.caption(cap1)
+        a2.metric(T["trk_k_mae"], n(lv["mae_bp"], 2))
+        a2.caption(T["trk_k_mae_cap2"].format(nv=n(lv["mae_naive_bp"], 2), dm=n(e.mean(), 2),
+                                              dn=n(en.mean(), 2)))
+        a4.metric(T["trk_k_time"], f"{tm['before_print']}/{tm['n']}")
+        cap4 = T["trk_k_time_cap2"].format(k=tm["by_cutoff"], n=tm["n"], late=tm["after_day"])
+        if tm["missing"]:
+            cap4 += " · " + T["trk_missing"].format(
+                days=", ".join(desk.long_date(x, LANG) for x in tm["missing"]))
+        a4.caption(cap4)
 
         v = s.sort_values("target_date", ascending=False)
         view = pd.DataFrame({
@@ -649,7 +659,10 @@ def track_panel() -> None:
             T["tr_real"]: fmt_col(v["realised_bp"], 1, sign=True),
             T["miss_err"]: fmt_col(v["realised_bp"] - v["forecast_bp"], 1, sign=True),
             T["tr_hit"]: [T["yes"] if h == 1 else T["no"] for h in v["hit"]],
-            T["tr_before"]: [T["yes"] if b else T["no"] for b in v["before"]],
+            T["tr_sofr_range"]: fmt_col(v["implied_sofr_lo_pct"], 3) + "–"
+            + fmt_col(v["implied_sofr_hi_pct"], 3),
+            T["tr_sofr_real"]: fmt_col(v["realised_sofr_pct"], 2),
+            T["tr_hit_level"]: [T["yes"] if h == 1 else T["no"] for h in v["level_hit"]],
         })
         show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"], T["miss_err"]], height=280)
         st.caption(T["trk_cap"])
@@ -995,8 +1008,40 @@ def track_page() -> None:
     horizon_panel()
 
 
+def benchmark_panel() -> None:
+    """Research opens on the decision table the peer review asked for: for
+    each turn type and horizon, the p90 line of the model, the naive range and
+    the calendar-only historical premium (src/turn_quantiles.py)."""
+    nr = pd.read_csv(PROC / "turn_naive_ranges.csv")
+    nr = nr[nr["type"].isin(["month-end", "quarter-end"])]
+    if "historical premium" not in set(nr["method"]):
+        return
+    cols = {"calibrated model": T["bm_model"], "naive range": T["bm_naive"],
+            "historical premium": T["bm_prem"]}
+    rows = []
+    for (typ, h), g in nr.groupby(["type", "horizon"], sort=False):
+        g = g.set_index("method")
+        row = {T["bm_type"]: T[f"turn_{typ}"], T["bm_h"]: str(int(h))}
+        for meth, label in cols.items():
+            r = g.loc[meth]
+            row[label] = T["bm_cell"].format(p=n(r["pinball_q90"], 2),
+                                             k=int(round(r["at_or_below_q90"] * r["n"])), n=int(r["n"]))
+        row[T["bm_best"]] = cols[g["pinball_q90"].idxmin()]
+        rows.append(row)
+    view = pd.DataFrame(rows)
+    with st.container(border=True, key="bm_panel"):
+        st.subheader(T["bm_title"], anchor="benchmark")
+        st.caption(T["bm_lead"].format(
+            nme=int(nr.loc[nr["type"] == "month-end", "n"].iloc[0]),
+            nqe=int(nr.loc[nr["type"] == "quarter-end", "n"].iloc[0]),
+            start=desk.long_date(nr["from"].min(), LANG)))
+        show_table("dl_bench", view, nr)
+        st.caption(T["bm_cap"])
+
+
 def research_page() -> None:
     st.html(dashboard.navbar(LANG))
+    benchmark_panel()
     turns_panel()
     st.divider()
     # ------------------------------------------------------- calendar: turn map

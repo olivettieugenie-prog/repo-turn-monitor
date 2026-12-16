@@ -1,0 +1,41 @@
+type,horizon,inputs,version,n,pinball_q90,at_or_below_q90
+month-end,1,calendar only,calibrated,40,2.7375000000000047,0.475
+quarter-end,1,calendar only,calibrated,16,1.178125,0.8125
+month-end,1,+ 60-day median,calibrated,40,0.9975186688311691,0.9
+quarter-end,1,+ 60-day median,calibrated,16,1.2936850649350748,0.9375
+month-end,1,+ ON RRP and TGA,calibrated,40,1.1424014230645994,0.975
+quarter-end,1,+ ON RRP and TGA,calibrated,16,1.183572036310221,0.9375
+month-end,1,+ last spread at h = 1 (app model),raw,40,0.8552611555774787,0.8
+month-end,1,+ last spread at h = 1 (app model),calibrated,40,0.9188369551257886,0.975
+quarter-end,1,+ last spread at h = 1 (app model),raw,16,0.6364349625974439,0.875
+quarter-end,1,+ last spread at h = 1 (app model),calibrated,16,0.7632302020179074,1.0
+month-end,5,calendar only,calibrated,40,2.7375000000000047,0.475
+quarter-end,5,calendar only,calibrated,16,1.178125,0.8125
+month-end,5,+ 60-day median,calibrated,40,1.0514191176470609,0.85
+quarter-end,5,+ 60-day median,calibrated,16,1.4301562499999996,0.9375
+month-end,5,+ ON RRP and TGA,calibrated,40,1.2908606453534004,0.95
+quarter-end,5,+ ON RRP and TGA,calibrated,16,1.297824240477657,1.0
+month-end,5,+ last spread at h = 1 (app model),raw,40,1.2421035537488223,0.8
+month-end,5,+ last spread at h = 1 (app model),calibrated,40,1.2908606453534004,0.95
+quarter-end,5,+ last spread at h = 1 (app model),raw,16,1.0630150759415675,0.9375
+quarter-end,5,+ last spread at h = 1 (app model),calibrated,16,1.297824240477657,1.0
+month-end,10,calendar only,calibrated,40,2.7375000000000047,0.475
+quarter-end,10,calendar only,calibrated,16,1.178125,0.8125
+month-end,10,+ 60-day median,calibrated,40,1.3215868983957222,0.8
+quarter-end,10,+ 60-day median,calibrated,16,1.4262132352941133,0.9375
+month-end,10,+ ON RRP and TGA,calibrated,40,1.3604160197832145,0.95
+quarter-end,10,+ ON RRP and TGA,calibrated,16,1.4342599732189476,1.0
+month-end,10,+ last spread at h = 1 (app model),raw,40,1.445460345687063,0.775
+month-end,10,+ last spread at h = 1 (app model),calibrated,40,1.3604160197832145,0.95
+quarter-end,10,+ last spread at h = 1 (app model),raw,16,1.2451984927138557,0.9375
+quarter-end,10,+ last spread at h = 1 (app model),calibrated,16,1.4342599732189476,1.0
+month-end,15,calendar only,calibrated,40,2.984000000000004,0.375
+quarter-end,15,calendar only,calibrated,16,1.0118749999999994,0.875
+month-end,15,+ 60-day median,calibrated,40,1.4636456074515993,0.8
+quarter-end,15,+ 60-day median,calibrated,16,1.3244499079825087,0.9375
+month-end,15,+ ON RRP and TGA,calibrated,40,1.3573511003627359,0.9
+quarter-end,15,+ ON RRP and TGA,calibrated,16,1.3246720871833526,0.9375
+month-end,15,+ last spread at h = 1 (app model),raw,40,1.5683606222596653,0.725
+month-end,15,+ last spread at h = 1 (app model),calibrated,40,1.3573511003627359,0.9
+quarter-end,15,+ last spread at h = 1 (app model),raw,16,1.2419410834736249,0.9375
+quarter-end,15,+ last spread at h = 1 (app model),calibrated,16,1.3246720871833526,0.9375

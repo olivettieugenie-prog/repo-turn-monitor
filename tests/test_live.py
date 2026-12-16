@@ -89,5 +89,50 @@ class TestScoring(unittest.TestCase):
         self.assertTrue(pd.isna(out.at[1, "realised_bp"]))
 
 
+# The 10 Dec 2026 row as the live job logged it (data branch forecast.csv):
+# the FOMC hike of 9 Dec was not yet in the rate table, so the forecast
+# assumed a 4.00% top (range_unconfirmed = 1). SOFR printed 4.15%.
+DEC10 = {"run_time_utc": "2026-12-11T07:49:48Z", "as_of_date": "2026-12-09",
+         "target_date": "2026-12-10", "forecast_bp": 0.638854, "lower_bp": -2.478721,
+         "upper_bp": 2.551831, "target_hi": 4.00, "range_unconfirmed": 1,
+         "implied_sofr_pct": 3.906389, "implied_sofr_lo_pct": 3.875213,
+         "implied_sofr_hi_pct": 3.925518, "realised_bp": np.nan}
+DEC_DAILY = pd.DataFrame({"date": pd.to_datetime(["2026-12-09", "2026-12-10"]),
+                          "sofr": [3.91, 4.15], "dev_w_bp": [1.0, 0.0]})
+
+
+class TestPublishedLevelScore(unittest.TestCase):
+    """Regression for the peer review of 16 Dec 2026: an unconfirmed 4.00%
+    ceiling must not count as a hit of the SOFR range the app displayed."""
+
+    def test_dec10_deviation_hit_but_level_miss(self):
+        out = fn.score(pd.DataFrame([DEC10]), DEC_DAILY, "now")
+        self.assertEqual(out.at[0, "hit"], 1)          # the model's own target
+        self.assertEqual(out.at[0, "hit_level"], 0)    # what the trader saw
+        self.assertAlmostEqual(out.at[0, "realised_sofr_pct"], 4.15)
+
+    def test_level_score_backfills_old_rows(self):
+        old = dict(DEC10, realised_bp=0.0, realised_sofr_pct=4.15, hit=1)
+        out = fn.score(pd.DataFrame([old]), DEC_DAILY, "now")
+        self.assertEqual(out.at[0, "hit"], 1)          # forecast and old score untouched
+        self.assertEqual(out.at[0, "hit_level"], 0)
+
+    def test_desk_scorecard_counts_the_miss(self):
+        import desk
+        row = dict(DEC10, realised_bp=0.0, realised_sofr_pct=4.15, hit=1)
+        sc = desk.level_scorecard(pd.DataFrame([row]), DEC_DAILY)
+        self.assertEqual((sc["n"], sc["hits"], sc["dev_hits"], sc["misses_unconfirmed"]), (1, 0, 1, 1))
+        self.assertAlmostEqual(sc["mae_bp"], (4.15 - 3.906389) * 100, places=4)
+        self.assertAlmostEqual(sc["mae_naive_bp"], 24.0, places=6)
+
+    def test_timing_against_desk_cutoff(self):
+        import desk
+        log = pd.DataFrame([dict(DEC10, realised_bp=0.0),
+                            dict(DEC10, run_time_utc="2026-12-11T07:16:02Z", realised_bp=0.0)])
+        t = desk.timing(log)
+        self.assertEqual((t["n"], t["before_print"], t["by_cutoff"], t["after_day"]), (1, 1, 0, 1))
+        self.assertEqual(t["first"].iloc[0]["run_time_utc"], "2026-12-11T07:16:02Z")
+
+
 if __name__ == "__main__":
     unittest.main()

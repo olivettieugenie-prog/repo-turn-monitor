@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TABS = {
     "forecast": ["forward", "term-roll"],
     "track": ["track", "evolution", "horizon"],
-    "research": ["turns", "calendar", "corridor", "model", "daytype", "confidence", "carry",
+    "research": ["benchmark", "turns", "calendar", "corridor", "model", "daytype", "confidence", "carry",
                  "value", "method"],
 }
 # Day-type errors sit inside the Model section, so they get no link of their own.

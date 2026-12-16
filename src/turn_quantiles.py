@@ -177,12 +177,14 @@ def horizon_turns(t: pd.DataFrame, daily: pd.DataFrame, h: int) -> pd.DataFrame:
     return pool.dropna(subset=STATE)
 
 
-def walk_forward_horizon(pool: pd.DataFrame, h: int) -> pd.DataFrame:
+def walk_forward_horizon(pool: pd.DataFrame, h: int,
+                         features: list[str] | None = None) -> pd.DataFrame:
+    feats = features if features is not None else features_for(h)
     rows = []
     for _, r in pool.iterrows():
         train = pool[pool["row"] <= r["made_row"]]       # printed by the forecast date
         if len(train) >= MIN_TRAIN:
-            q = fit_quantiles(train, r.to_frame().T, features_for(h))
+            q = fit_quantiles(train, r.to_frame().T, feats)
             rows.append({"date": r["date"], "type": r["type"], "horizon": h,
                          "made_date": r["made_date"], "y": r["y"],
                          **dict(zip(QCOLS, q))})
@@ -300,10 +302,98 @@ def naive_ranges(hz: pd.DataFrame) -> pd.DataFrame:
     return hz.merge(pd.DataFrame(rows), on=["date", "horizon"], how="left")
 
 
-def naive_scores(hz: pd.DataFrame, policy: pd.DataFrame):
+def premium_ranges(hz: pd.DataFrame, daily: pd.DataFrame, t: pd.DataFrame) -> pd.DataFrame:
+    """Historical-premium benchmark, added after the 16 Dec 2026 peer review:
+    the 60-day median spread known at the forecast origin plus the 5th to 95th
+    percentiles of the premium (spread minus its own 60-day median) on earlier
+    turns of the same type, printed by the forecast date. Calendar only: no
+    regression, no scarcity inputs. Needs MIN_TYPE earlier turns of the type."""
+    d = daily.sort_values("date").reset_index(drop=True)
+    pos = pd.Series(np.arange(len(d)), index=d["date"])
+    base0 = d["base_bp"].to_numpy()
+    past = t[t["type"] != "year-end"].dropna(subset=["base_bp", "y"]).copy()
+    past["premium"] = past["y"] - past["base_bp"]
+    out = hz.copy()
+    for c in NAIVE_TAUS:
+        out[f"pq{int(round(c * 100)):02d}"] = np.nan
+    for i, r in out.iterrows():
+        k = pos.get(pd.Timestamp(r["made_date"]))
+        if k is None or k + 1 >= len(d) or pd.isna(base0[k + 1]):
+            continue
+        prem = past[(past["type"] == r["type"]) & (past["date"] <= r["made_date"])]["premium"]
+        if len(prem) < MIN_TYPE:
+            continue
+        # base_bp of row k + 1 is the median of the 60 days up to the origin.
+        q = base0[k + 1] + np.quantile(prem.to_numpy(), NAIVE_TAUS)
+        for c, v in zip(NAIVE_TAUS, q):
+            out.at[i, f"pq{int(round(c * 100)):02d}"] = v
+    return out
+
+
+def paired_q90(hz: pd.DataFrame, n_boot: int = 4000, seed: int = 0) -> pd.DataFrame:
+    """Paired p90 pinball-loss differences, model minus each benchmark, one
+    value per turn, on the naive_scores sample. 95% interval from a bootstrap
+    over turns (each turn is one draw). Negative means the model loses less."""
+    f = _common(hz)
+    rng = np.random.default_rng(seed)
+    loss = lambda y, q: np.maximum(0.9 * (y - q), -0.1 * (y - q))  # noqa: E731
+    rows = []
+    for typ in ("month-end", "quarter-end"):
+        for h, g in f[f["type"] == typ].groupby("horizon"):
+            y = g["y"].to_numpy()
+            lm = loss(y, g["q90_cal"].to_numpy())
+            for bench, col in (("naive range", "nq90"), ("historical premium", "pq90")):
+                dlt = lm - loss(y, g[col].to_numpy())
+                boot = rng.choice(dlt, (n_boot, len(dlt))).mean(1)
+                rows.append({"type": typ, "horizon": h, "benchmark": bench, "n": len(dlt),
+                             "mean_diff": float(dlt.mean()),
+                             "ci_lo": float(np.quantile(boot, 0.025)),
+                             "ci_hi": float(np.quantile(boot, 0.975)),
+                             "model_better_turns": int((dlt < 0).sum()),
+                             "bench_better_turns": int((dlt > 0).sum())})
+    return pd.DataFrame(rows)
+
+
+ABLATION = {
+    "calendar only": ["is_qe"],
+    "+ 60-day median": ["is_qe", "base_bp"],
+    "+ ON RRP and TGA": FEATURES,
+}
+
+
+def ablation(t: pd.DataFrame, daily: pd.DataFrame, sample: pd.DataFrame) -> pd.DataFrame:
+    """Which inputs earn their place: the same walk-forward and calibration
+    as the app's model, adding one block of inputs at a time, scored on the
+    naive_scores sample by p90 pinball loss and coverage. The last step is
+    the app's model (last spread at h = 1 only); raw rows show calibration."""
+    rows = []
+    for h in HORIZONS:
+        pool = horizon_turns(t, daily, h)
+        steps = {**ABLATION, "+ last spread at h = 1 (app model)": features_for(h)}
+        keep = sample[sample["horizon"] == h][["date"]]
+        for name, feats in steps.items():
+            fc = walk_forward_horizon(pool, h, feats)
+            fc = calibrate(fc).merge(keep, on="date")
+            for typ in ("month-end", "quarter-end"):
+                g = fc[fc["type"] == typ]
+                y = g["y"].to_numpy()
+                for version, col in (("raw", "q90"), ("calibrated", "q90_cal")):
+                    if version == "raw" and not name.startswith("+ last"):
+                        continue
+                    rows.append({"type": typ, "horizon": h, "inputs": name, "version": version,
+                                 "n": len(g), "pinball_q90": pinball(y, g[col].to_numpy(), 0.9),
+                                 "at_or_below_q90": float((y <= g[col]).mean())})
+    return pd.DataFrame(rows)
+
+
+def _common(hz: pd.DataFrame) -> pd.DataFrame:
     f = hz.dropna(subset=["q50_cal", "nq50", "naive", "prev_turn"])
     common = set.intersection(*(set(g["date"]) for _, g in f.groupby("horizon")))
-    f = f[f["date"].isin(common)].copy()
+    return f[f["date"].isin(common)].copy()
+
+
+def naive_scores(hz: pd.DataFrame, policy: pd.DataFrame):
+    f = _common(hz)
     use = f.apply(lambda r: policy.loc[(r["type"], r["horizon"]), "use_calibrated"], axis=1)
     f["q50_used"] = np.where(use, f["q50_cal"], f["q50"])
     med, rng = [], []
@@ -316,16 +406,21 @@ def naive_scores(hz: pd.DataFrame, policy: pd.DataFrame):
                         "mae_model_raw_bp": mae("q50"), "mae_model_cal_bp": mae("q50_cal"),
                         "mae_model_used_bp": mae("q50_used"), "mae_naive_bp": mae("naive"),
                         "mae_prev_turn_bp": mae("prev_turn")})
-            for method, cols in (("calibrated model", ("q50_cal", "q90_cal", "q95_cal")),
-                                 ("naive range", ("nq50", "nq90", "nq95"))):
-                row = {"type": typ, "horizon": h, "method": method, "n": len(g)}
+            methods = [("calibrated model", ("q50_cal", "q90_cal", "q95_cal")),
+                       ("naive range", ("nq50", "nq90", "nq95"))]
+            if "pq90" in g:
+                methods.append(("historical premium", ("pq50", "pq90", "pq95")))
+            for method, cols in methods:
+                row = {"type": typ, "horizon": h, "method": method, "n": len(g),
+                       "from": g["date"].min().date()}
                 for c, tau in zip(cols, TAUS):
                     k = int(round(tau * 100))
                     row[f"pinball_q{k}"] = pinball(y, g[c].to_numpy(), tau)
                     row[f"at_or_below_q{k}"] = float((y <= g[c]).mean())
-                if method == "naive range":
-                    row["cover80_two_sided"] = float(((y >= g["nq10"]) & (y <= g["nq90"])).mean())
-                    row["cover90_two_sided"] = float(((y >= g["nq05"]) & (y <= g["nq95"])).mean())
+                if method != "calibrated model":
+                    p = cols[0][0]   # "n" or "p"
+                    row["cover80_two_sided"] = float(((y >= g[f"{p}q10"]) & (y <= g[f"{p}q90"])).mean())
+                    row["cover90_two_sided"] = float(((y >= g[f"{p}q05"]) & (y <= g[f"{p}q95"])).mean())
                 rng.append(row)
     return pd.DataFrame(med), pd.DataFrame(rng)
 
@@ -420,10 +515,14 @@ def main() -> int:
     horizon_coefs(t, daily, hz).to_csv(PROC / "turn_quantile_coefs_horizon.csv", index=False)
     mb = median_bias(hs)
     mb.to_csv(PROC / "turn_median_bias.csv", index=False)
-    nz = naive_ranges(add_naive(hz, daily, t))
+    nz = premium_ranges(naive_ranges(add_naive(hz, daily, t)), daily, t)
     nmed, nrng = naive_scores(nz, mb.set_index(["type", "horizon"]))
     nmed.to_csv(PROC / "turn_naive_median.csv", index=False)
     nrng.to_csv(PROC / "turn_naive_ranges.csv", index=False)
+    pq = paired_q90(nz)
+    pq.to_csv(PROC / "turn_paired_q90.csv", index=False)
+    ab = ablation(t, daily, _common(nz))
+    ab.to_csv(PROC / "turn_ablation.csv", index=False)
 
     with pd.option_context("display.width", 220, "display.max_columns", 30):
         print(sc.round(3).to_string(index=False))
@@ -436,8 +535,12 @@ def main() -> int:
         print(mb.round(3).to_string(index=False))
         print("\nturn medians against naive and previous turn (MAE, bp):")
         print(nmed.round(2).to_string(index=False))
-        print("\ncalibrated model against the naive range:")
+        print("\ncalibrated model against the naive range and the historical premium:")
         print(nrng.round(3).to_string(index=False))
+        print("\npaired p90 pinball difference, model minus benchmark (bp):")
+        print(pq.round(3).to_string(index=False))
+        print("\nablation, p90 pinball and coverage:")
+        print(ab.round(3).to_string(index=False))
     print(f"wrote {PROC / 'turn_quantiles.csv'} and turn_quantile_scores.csv, "
           "turn_quantiles_horizon.csv, turn_quantile_horizons.csv, "
           "turn_quantile_coefs_horizon.csv")

@@ -1803,6 +1803,93 @@ FR.update({
 })
 
 
+# Peer review of 16 Dec 2026: two live scorecards (published SOFR first, the
+# model's own target second), forecast timing against a desk cutoff, and the
+# research benchmark against a calendar-only historical premium.
+EN.update({
+    "hero_rec_line": "{k}/{n} SOFR prints inside the shown 80% range since {start} · [Track record](./track)",
+    "trk_k_hit": "Published SOFR inside the shown 80% range",
+    "trk_dev_hits": "model target (deviation): {k}/{n}",
+    "trk_unconf_miss": "{k} miss on an unconfirmed Fed range",
+    "trk_k_mae": "Mean error of the SOFR shown, bp",
+    "trk_k_mae_cap2": "naive (last SOFR) {nv} · model target {dm} vs naive {dn}",
+    "trk_k_time": "Issued before the print",
+    "trk_k_time_cap2": ("first run per day · ready by 10:00 a.m. New York on the day: {k}/{n} · "
+                        "first run after the day ended: {late}"),
+    "trk_missing": "no forecast for {days}",
+    "tr_sofr_range": "SOFR range shown, %",
+    "tr_sofr_real": "SOFR printed, %",
+    "tr_hit_level": "SOFR inside",
+    "tr_hit": "deviation inside",
+    "trk_cap": (
+        "One row per target day, last run. Headline: the SOFR range shown vs published SOFR. "
+        "Deviation: the model's own target, scored with the realised Fed range, so the 10 Dec "
+        "2026 hike missed in SOFR only. Naive: last value carried forward."
+    ),
+    "dl_bench": "Turn benchmarks",
+    "nav_benchmark": "Benchmarks",
+    "bm_title": "Which turn forecast is worth using?",
+    "bm_lead": (
+        "The 90% line on {nme} month-ends and {nqe} quarter-ends since {start}, walk-forward: "
+        "the model against a naive range and a calendar-only historical premium (60-day "
+        "median plus the premium of past turns of the same type). Lower pinball loss is better."
+    ),
+    "bm_type": "turn",
+    "bm_h": "days ahead",
+    "bm_model": "model",
+    "bm_naive": "naive range",
+    "bm_prem": "historical premium",
+    "bm_best": "lowest loss",
+    "bm_cell": "{p} ({k}/{n})",
+    "bm_cap": (
+        "Pinball loss in bp (turns at or below the line). The model beats the premium at "
+        "every horizon, clearly (95% bootstrap) on month-ends and 1-day quarter-ends. Against "
+        "naive no gap is clear; naive wins month-ends at 1 and 10 days."
+    ),
+})
+FR.update({
+    "hero_rec_line": "{k}/{n} SOFR publiés dans la fourchette à 80 % affichée depuis le {start} · [Suivi](./track)",
+    "trk_k_hit": "SOFR publié dans la fourchette à 80 % affichée",
+    "trk_dev_hits": "cible du modèle (écart) : {k}/{n}",
+    "trk_unconf_miss": "{k} raté sur une fourchette Fed non confirmée",
+    "trk_k_mae": "Erreur moyenne du SOFR affiché, pb",
+    "trk_k_mae_cap2": "naïf (dernier SOFR) {nv} · cible du modèle {dm} vs naïf {dn}",
+    "trk_k_time": "Émise avant publication",
+    "trk_k_time_cap2": ("premier calcul par jour · prête à 10 h New York le jour même : {k}/{n} · "
+                        "premier calcul après la fin du jour : {late}"),
+    "trk_missing": "aucune prévision pour {days}",
+    "tr_sofr_range": "fourchette SOFR affichée, %",
+    "tr_sofr_real": "SOFR publié, %",
+    "tr_hit_level": "SOFR dedans",
+    "tr_hit": "écart dedans",
+    "trk_cap": (
+        "Une ligne par jour cible, dernier calcul. En tête : la fourchette SOFR affichée face au "
+        "SOFR publié. Écart : la cible du modèle, notée avec la fourchette Fed réalisée, d'où "
+        "le 10 déc. 2026 raté en SOFR seulement. Naïf : dernière valeur reconduite."
+    ),
+    "dl_bench": "Comparaison des prévisions d'échéance",
+    "nav_benchmark": "Comparaisons",
+    "bm_title": "Quelle prévision d'échéance vaut la peine ?",
+    "bm_lead": (
+        "La ligne à 90 % sur {nme} fins de mois et {nqe} fins de trimestre depuis le {start}, "
+        "en walk-forward : le modèle face à une fourchette naïve et à une prime historique "
+        "calendaire (médiane 60 jours plus la prime passée du même type)."
+    ),
+    "bm_type": "échéance",
+    "bm_h": "jours avant",
+    "bm_model": "modèle",
+    "bm_naive": "fourchette naïve",
+    "bm_prem": "prime historique",
+    "bm_best": "perte la plus basse",
+    "bm_cell": "{p} ({k}/{n})",
+    "bm_cap": (
+        "Perte pinball en pb (échéances sous la ligne). Le modèle bat la prime à chaque "
+        "horizon, nettement (bootstrap 95 %) sur les fins de mois et à 1 jour en trimestre. "
+        "Face au naïf, pas d'écart net."
+    ),
+})
+
+
 STRINGS: dict[str, dict[str, object]] = {
     "en": EN,
     "fr": {k: (v if k in ("months", "weekdays") else _apply(v, _fr_typography))

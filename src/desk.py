@@ -163,3 +163,73 @@ def error_by_day_type(oos: pd.DataFrame, daily: pd.DataFrame,
                      "mae_naive": float((g["y"] - g["naive"]).abs().mean()),
                      "bias_model": float((g["y"] - g["two_stage"]).mean())})
     return pd.DataFrame(rows)
+
+
+# ------------------------------------------------- published SOFR scorecard
+# Added after the 16 Dec 2026 peer review. The Forecast page shows a SOFR
+# level and an 80% range in percent. The deviation score (column `hit`) tests
+# the model's own target, the capped gap to the realised day's 60-day median,
+# with the realised top of the range. On 10 Dec 2026 the forecast assumed a
+# 4.00% top (FOMC decision not yet in the table, flagged range_unconfirmed),
+# the top was 4.25%, SOFR printed 4.15% against a 3.88-3.93% range, and the
+# deviation score still counted a hit. The level score below compares the
+# exact numbers the page showed with the published rate.
+LEVEL_TOL = 1e-9
+DESK_CUTOFF_HOUR_ET = 10   # a funding desk's morning: 10:00 a.m. ET on the settlement day
+
+
+def level_hit(row: pd.Series) -> float:
+    """1 when published SOFR fell inside the displayed SOFR range, 0 when
+    not, NaN when unscored or no range was shown."""
+    y, lo, hi = row.get("realised_sofr_pct"), row.get("implied_sofr_lo_pct"), row.get("implied_sofr_hi_pct")
+    if pd.isna(y) or pd.isna(lo) or pd.isna(hi):
+        return np.nan
+    return float(lo - LEVEL_TOL <= y <= hi + LEVEL_TOL)
+
+
+def level_scorecard(scored: pd.DataFrame, daily: pd.DataFrame) -> dict:
+    """Published-SOFR score of the latest run per target: hits of the shown
+    range, mean absolute error of the shown level in bp, and the naive level
+    (published SOFR on the as-of date) on the same days."""
+    s = scored.dropna(subset=["realised_bp"]).copy()
+    sofr = daily.set_index("date")["sofr"]
+    s["naive_sofr"] = pd.to_datetime(s["as_of_date"]).map(sofr)
+    s["level_hit"] = s.apply(level_hit, axis=1)
+    err = (s["realised_sofr_pct"] - s["implied_sofr_pct"]).abs() * 100
+    err_n = (s["realised_sofr_pct"] - s["naive_sofr"]).abs() * 100
+    unconf = s.get("range_unconfirmed", pd.Series(0, index=s.index)).fillna(0).astype(int) == 1
+    return {"n": int(s["level_hit"].notna().sum()), "hits": int(s["level_hit"].sum()),
+            "mae_bp": float(err.mean()), "mae_naive_bp": float(err_n.mean()),
+            "n_naive": int(s["naive_sofr"].notna().sum()),
+            "misses_unconfirmed": int(((s["level_hit"] == 0) & unconf).sum()),
+            "dev_hits": int(s["hit"].sum()) if "hit" in s else None,
+            "frame": s}
+
+
+def desk_cutoff_utc(target) -> pd.Timestamp:
+    t = pd.Timestamp(target)
+    return pd.Timestamp(t.year, t.month, t.day, DESK_CUTOFF_HOUR_ET, tz=ET).tz_convert("UTC")
+
+
+def timing(log: pd.DataFrame) -> dict:
+    """When the first forecast for each target was issued, against two
+    clocks: the print (8:00 a.m. ET the next business day) and a desk cutoff
+    (10:00 a.m. ET on the settlement day itself, when funding is decided).
+    Also the business days between the first and last target with no
+    forecast at all."""
+    log = log.copy()
+    log["run"] = pd.to_datetime(log["run_time_utc"], utc=True)
+    first = log.sort_values("run").groupby("target_date", as_index=False).first()
+    scored = first.dropna(subset=["realised_bp"]) if "realised_bp" in first else first
+    by_print = sum(issued_before_print(r, t) for r, t in zip(scored["run"], scored["target_date"]))
+    by_cut = sum(r < desk_cutoff_utc(t) for r, t in zip(scored["run"], scored["target_date"]))
+    late_day = sum(r.tz_convert(ET).date() > pd.Timestamp(t).date()
+                   for r, t in zip(scored["run"], scored["target_date"]))
+    targets = pd.to_datetime(first["target_date"])
+    days, d = [], targets.min()
+    while d <= targets.max():
+        days.append(d)
+        d = next_business_day(d)
+    missing = [x for x in days if x not in set(targets)]
+    return {"n": len(scored), "before_print": int(by_print), "by_cutoff": int(by_cut),
+            "after_day": int(late_day), "missing": missing, "first": first}
