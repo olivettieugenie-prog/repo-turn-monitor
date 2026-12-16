@@ -675,7 +675,8 @@ EN: dict[str, object] = {
         "General Account from the US Treasury Fiscal Data API. "
         "Administered-rate offsets read from Federal Reserve implementation "
         "notes. Built with pandas and scikit-learn; no paid data. Limitations "
-        "and the extensions left out are in the repository README."
+        "and the extensions left out are in docs/research-notes.md in the "
+        "repository."
     ),
 }
 
@@ -1340,7 +1341,7 @@ FR: dict[str, object] = {
         "Trésor américain. Écarts des taux administrés tirés des notes de mise "
         "en œuvre de la Réserve fédérale. Réalisé avec pandas et scikit-learn ; "
         "aucune donnée payante. Les limites et les extensions écartées "
-        "figurent dans le README du dépôt."
+        "figurent dans docs/research-notes.md, dans le dépôt."
     ),
 }
 
