@@ -120,3 +120,46 @@ def track_record(live: pd.DataFrame) -> dict:
                    rmse=float(np.sqrt(np.mean(e ** 2))),
                    rmse_ar1=float(np.sqrt(np.mean(ea ** 2))))
     return out
+
+
+DAY_TYPES = ["turn", "pre_turn", "month_start", "mid_settle", "other"]
+
+
+def day_types(daily: pd.DataFrame) -> pd.Series:
+    """One type per settlement day, first match wins: turn (any month-end),
+    pre_turn (the 1 to 3 settlement days before a month-end), month_start,
+    mid_settle (mid-month coupon settlement), other. Indexed by date."""
+    d = daily.sort_values("date").reset_index(drop=True)
+    me = d["month_end"].to_numpy() == 1
+    nxt = np.full(len(d), np.inf)
+    upcoming = np.inf
+    for i in range(len(d) - 1, -1, -1):
+        nxt[i] = upcoming - i
+        if me[i]:
+            upcoming = i
+    kind = np.select([me, (nxt >= 1) & (nxt <= 3), d["month_start"] == 1, d["mid_settle"] == 1],
+                     ["turn", "pre_turn", "month_start", "mid_settle"], "other")
+    return pd.Series(kind, index=d["date"])
+
+
+def error_by_day_type(oos: pd.DataFrame, daily: pd.DataFrame,
+                      since: str | None = None) -> pd.DataFrame:
+    """Walk-forward one-day errors grouped by the type of the target day:
+    mean absolute error of the two-stage model, AR(1) and naive, and the
+    model's bias (mean of outcome minus forecast; positive = printed above),
+    all in bp of the winsorised deviation."""
+    o = oos.copy()
+    if since is not None:
+        o = o[o["date"] >= pd.Timestamp(since)]
+    o["type"] = o["date"].map(day_types(daily))
+    rows = []
+    for t in DAY_TYPES:
+        g = o[o["type"] == t]
+        if not len(g):
+            continue
+        rows.append({"type": t, "n": len(g),
+                     "mae_model": float((g["y"] - g["two_stage"]).abs().mean()),
+                     "mae_ar1": float((g["y"] - g["ar1"]).abs().mean()),
+                     "mae_naive": float((g["y"] - g["naive"]).abs().mean()),
+                     "bias_model": float((g["y"] - g["two_stage"]).mean())})
+    return pd.DataFrame(rows)

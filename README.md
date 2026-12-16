@@ -395,6 +395,16 @@ Shorter windows win over the full sample, but the gain comes from 2020 and 2021,
 
 **Year-end history, re-based.** The year-end still has no model (8 observations). The hero card and the forward calendar now show past year-ends as a premium over their own trailing 60-day median, laid on today's median, instead of raw prints that mix the abundant-reserve years (2020 to 2022 all printed at −18 to −20 bp) with the scarce ones. Premiums: −2 to +55 bp over eight years, +6, +16 and +17 for the last three.
 
+**Built 16 December 2026.**
+
+The pre-month-end flag (last three settlement days before a month-end) was tested for significance in the one-day LASSO, on 1,638 days to 14 December 2026. Diebold-Mariano against the current model: all days p = 0.049, from 2024 p = 0.048, on the flagged days alone p = 0.11, turn days no gain. It was one of five flags tried, and with a Bonferroni correction for five tests the full-sample p is 0.25, so it is not adopted: the evidence is a borderline single test picked after a search.
+
+The daily job now refreshes Standing Repo Facility take-up (`fetch_srf.py --takeup-only`, written to `data/live/srf_takeup.csv` on the data branch). A failed fetch keeps the last file and does not block the forecast. Before this the app's take-up tile showed the one-off snapshot of 6 November 2026.
+
+The live record shows its bias, printed minus forecast, beside the mean error, on the Forecast hero card and on Track record.
+
+Track record gains "When is the model wrong?": one-day backtest errors by kind of target day (`desk.error_by_day_type`). From 2024 the model's mean absolute error on month-end turns is 3.59 bp against 4.79 for AR(1) and 4.53 for naive, with a bias of +2.15 bp (prints above the forecast). On the 1 to 3 days before a turn it does no better than naive (1.76 against 1.77 bp). Over the full sample from May 2020 it loses to naive on turns (2.80 against 2.50 bp), the 2020 to 2021 weakness reported above.
+
 ## Extensions left out for lack of time
 
 The model forecasts the *size* of the deviation, and that is thrown away by a binary overnight decision. It should matter for the term choice, whether to lend overnight or out to a week or a month, where a few basis points compound over the term. Testing that needs term repo rates, which are not in the free sources used here.
@@ -404,6 +414,8 @@ Robust loss, Huber for instance, is the cleaner fix for the 2019 outlier than a 
 September 2019 is in the data but not in the backtest. The model needs 500 training days, so its first forecast is 20 May 2020 and the stress episodes of September 2019 and March 2020 fall inside the training window. They are documented as case studies rather than scored as forecasts. Shortening the training window would bring them in, at the cost of fitting the early model on a few hundred days.
 
 ## Status
+
+Done (16 December 2026): SRF take-up refreshed daily, live bias, errors by day type; pre-month-end flag tested and not adopted.
 
 Done (11 December 2026): second pass, above: the last print in the one-day turn fit, year-end history re-based, the inputs behind each turn line; window length and foreign reporting dates tested and not adopted.
 

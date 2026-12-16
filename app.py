@@ -207,7 +207,13 @@ ARCH, ARCH_SOURCE = load_archive(os.environ.get("REPO_ARCHIVE_URL", live_feed.AR
                                  os.environ.get("REPO_ARCHIVE_LOCAL", str(live_feed.ARCHIVE_LOCAL)))
 ARCH_SCORED = archive.score(ARCH, daily) if ARCH is not None else None
 SRF_RATES = pd.read_csv(ROOT / "data" / "srf_rates.csv", parse_dates=["effective_date"])
-SRF_TAKE = pd.read_csv(PROC / "srf_takeup.csv", parse_dates=["date"])
+@st.cache_data(ttl=3600, show_spinner=False)
+def load_srf(url: str, local: str) -> tuple[pd.DataFrame, str]:
+    return live_feed.load_srf(url, Path(local))
+
+
+SRF_TAKE, SRF_SOURCE = load_srf(os.environ.get("REPO_SRF_URL", live_feed.SRF_URL),
+                                os.environ.get("REPO_SRF_LOCAL", str(live_feed.SRF_LOCAL)))
 
 # ------------------------------------------------------------------ header
 TILES = dashboard.strip_tiles(daily, LIVE_ROW, SRF_RATES, SRF_TAKE)
@@ -407,7 +413,9 @@ def hero_column() -> None:
                 if len(w):
                     e = (w["realised_bp"] - w["forecast_bp"]).abs().mean()
                     en = (w["realised_bp"] - w["naive_bp"]).abs().mean()
-                    st.caption(T["hero_rec_mae"].format(e=n(e, 2), nv=n(en, 2), m=len(w)))
+                    b = (w["realised_bp"] - w["forecast_bp"]).mean()
+                    st.caption(T["hero_rec_mae"].format(e=n(e, 2), nv=n(en, 2), m=len(w),
+                                                        b=n(b, 2, sign=True)))
             else:
                 st.metric(T["hero_rec_label"].format(start=start), T["hero_rec_none"])
     turns = roll_cost.upcoming_turns(today(), turns_until(today()))
@@ -540,12 +548,15 @@ def track_panel() -> None:
         en = (s["realised_bp"] - s["naive_bp"]).abs()
         k, m = int(s["hit"].sum()), len(s)
         lo, hi = desk.wilson(k, m)
-        a1, a2, a3, a4 = st.columns(4)
+        a1, a2, a5, a3, a4 = st.columns(5)
         a1.metric(T["trk_k_hit"], f"{k}/{m}")
         a1.caption(T["trk_k_hit_cap"].format(lo=n(100 * lo, 0), hi=n(100 * hi, 0)))
         a2.metric(T["trk_k_mae"], n(e.mean(), 2))
         a2.caption(T["trk_k_mae_cap"].format(a=n(ea.mean(), 2), nv=n(en.mean(), 2)))
         gain = 1 - e.mean() / en.mean() if en.mean() > 0 else np.nan
+        a5.metric(T["trk_k_bias"], n((s["realised_bp"] - s["forecast_bp"]).mean(), 2, sign=True))
+        a5.caption(T["trk_k_bias_cap"].format(nv=n((s["realised_bp"] - s["naive_bp"]).mean(), 2,
+                                                   sign=True)))
         a3.metric(T["trk_k_gain"], f"{n(100 * gain, 0, sign=True)}\u00a0%")
         a3.caption(T["trk_k_gain_cap"])
         a4.metric(T["trk_k_time"], f"{int(s['before'].sum())}/{m}")
@@ -634,6 +645,23 @@ def evolution_panel() -> None:
                                .encode(y="y:Q", text="lab:N"))
         st.altair_chart(style(layers.properties(height=260)), width="stretch")
         st.caption(T["evo_cap"])
+
+
+def day_type_panel() -> None:
+    """Backtest one-day errors by kind of target day (desk.error_by_day_type)."""
+    with st.container(border=True):
+        st.subheader(T["dt_title"], anchor="daytype")
+        st.caption(T["dt_intro"])
+        per = st.segmented_control(T["dt_period"], ["dt_2024", "dt_all"], default="dt_2024",
+                                   required=True, format_func=T.get, key="dt_period")
+        t = desk.error_by_day_type(oos, daily, "2024-01-01" if per == "dt_2024" else None)
+        view = pd.DataFrame({T["dt_type"]: [T[f"dt_{k}"] for k in t["type"]],
+                             T["dt_n"]: t["n"].astype(str),
+                             T["dt_model"]: fmt_col(t["mae_model"], 2),
+                             T["dt_ar1"]: fmt_col(t["mae_ar1"], 2),
+                             T["dt_naive"]: fmt_col(t["mae_naive"], 2),
+                             T["dt_bias"]: fmt_col(t["bias_model"], 2, sign=True)})
+        show_table("dl_daytype", view, t, signed=[T["dt_bias"]])
 
 
 def horizon_panel() -> None:
@@ -886,6 +914,7 @@ def track_page() -> None:
     track_panel()
     evolution_panel()
     horizon_panel()
+    day_type_panel()
 
 
 def research_page() -> None:

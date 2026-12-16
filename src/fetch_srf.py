@@ -2,6 +2,10 @@
 
 Run from the project root:
     python src/fetch_srf.py
+    python src/fetch_srf.py --takeup-only --out data/live/srf_takeup.csv
+
+The second form is what the daily job runs: take-up only, written next to
+the live forecast log so the app's take-up tile stays current.
 
 Take-up: the NY Fed markets API, /api/rp/results/search.json with
 operationTypes=Repo, from 29 July 2021, the first operation of the standing
@@ -59,12 +63,16 @@ def check_rates() -> pd.DataFrame:
 
 
 def main() -> int:
-    check_rates()
+    out = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else OUT
+    if "--takeup-only" not in sys.argv:
+        check_rates()
     t = fetch_takeup()
-    t.to_csv(OUT, index=False)
+    assert len(t) and t["srf_bn"].notna().all(), "empty or unreadable take-up"
+    out.parent.mkdir(parents=True, exist_ok=True)
+    t.to_csv(out, index=False)
     print(f"take-up {t['date'].min().date()} -> {t['date'].max().date()}, {len(t)} days, "
           f"{int((t['srf_bn'] > 0).sum())} with any take-up, max {t['srf_bn'].max():.1f}bn on "
-          f"{t.loc[t['srf_bn'].idxmax(), 'date'].date()}; wrote {OUT}")
+          f"{t.loc[t['srf_bn'].idxmax(), 'date'].date()}; wrote {out}")
     return 0
 
 

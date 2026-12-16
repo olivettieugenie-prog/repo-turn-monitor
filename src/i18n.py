@@ -1371,7 +1371,7 @@ EN.update({
     "hero_rec_value": "{k}/{n} in range",
     "hero_rec_cap": "Target 80%. 95% interval for the true rate: {lo}–{hi}%.",
     "hero_rec_none": "no day scored yet",
-    "hero_rec_mae": "Mean error {e} bp against {nv} bp for naive, over {m} days.",
+    "hero_rec_mae": "Mean error {e} bp against {nv} bp for naive, over {m} days. Bias {b} bp (printed minus forecast).",
     "cards_aria": "Last turn and the next ones",
     "card_printed": "printed {v} bp",
     "card_held": "at or below the 90% line ({q} bp)",
@@ -1393,6 +1393,28 @@ EN.update({
     "trk_k_gain_cap": "share of the naive error removed",
     "trk_k_time": "Issued before the print",
     "trk_k_time_cap": "inputs stop at the as-of date",
+    "trk_k_bias": "Bias, bp",
+    "trk_k_bias_cap": "printed minus forecast; naive {nv}",
+    "dt_title": "When is the model wrong?",
+    "dt_intro": (
+        "One-day forecasts from the walk-forward backtest, grouped by the kind of "
+        "target day. Mean absolute error in bp of the deviation; bias is printed "
+        "minus forecast, so a positive bias means prints came in above it."
+    ),
+    "dt_all": "Since May 2020",
+    "dt_2024": "Since 2024",
+    "dt_period": "Period",
+    "dt_type": "day",
+    "dt_n": "days",
+    "dt_model": "model",
+    "dt_ar1": "AR(1)",
+    "dt_naive": "naive",
+    "dt_bias": "model bias",
+    "dt_turn": "month-end turn",
+    "dt_pre_turn": "1 to 3 days before a turn",
+    "dt_month_start": "month start",
+    "dt_mid_settle": "mid-month settlement",
+    "dt_other": "other days",
     "trk_cap": (
         "One row per target day, the last run for it. Naive: the last known "
         "deviation carried forward."
@@ -1474,6 +1496,7 @@ EN.update({
         "above the calibrated 90% line made the day before. {k} broke it."
     ),
     "dl_misses": "Largest live misses",
+    "dl_daytype": "Backtest errors by day type",
     "dl_hard": "Hardest backtest turns",
     "fwd_ye_tt": "year-end, history only: today's 60-day median plus the last three year-end premiums, median (lowest / highest)",
 })
@@ -1503,7 +1526,7 @@ FR.update({
     "hero_rec_value": "{k}/{n} dans la fourchette",
     "hero_rec_cap": "Cible 80 %. Intervalle à 95 % du vrai taux : {lo}–{hi} %.",
     "hero_rec_none": "aucun jour évalué",
-    "hero_rec_mae": "Erreur moyenne {e}\u00a0pb contre {nv}\u00a0pb pour le naïf, sur {m}\u00a0jours.",
+    "hero_rec_mae": "Erreur moyenne {e}\u00a0pb contre {nv}\u00a0pb pour le naïf, sur {m}\u00a0jours. Biais {b}\u00a0pb (publié moins prévu).",
     "cards_aria": "Dernière échéance et les suivantes",
     "card_printed": "publié {v} pb",
     "card_held": "sous la ligne à 90 % ({q} pb)",
@@ -1525,6 +1548,28 @@ FR.update({
     "trk_k_gain_cap": "part de l'erreur naïve supprimée",
     "trk_k_time": "Émise avant publication",
     "trk_k_time_cap": "les données s'arrêtent à la date de calcul",
+    "trk_k_bias": "Biais, pb",
+    "trk_k_bias_cap": "publié moins prévu ; naïf {nv}",
+    "dt_title": "Quand le modèle se trompe-t-il ?",
+    "dt_intro": (
+        "Prévisions à un jour du backtest glissant, groupées par type de jour "
+        "cible. Erreur absolue moyenne en pb de l'écart ; le biais est publié "
+        "moins prévu, donc un biais positif signifie des fixings au-dessus."
+    ),
+    "dt_all": "Depuis mai 2020",
+    "dt_2024": "Depuis 2024",
+    "dt_period": "Période",
+    "dt_type": "jour",
+    "dt_n": "jours",
+    "dt_model": "modèle",
+    "dt_ar1": "AR(1)",
+    "dt_naive": "naïf",
+    "dt_bias": "biais du modèle",
+    "dt_turn": "fin de mois",
+    "dt_pre_turn": "1 à 3 jours avant une fin de mois",
+    "dt_month_start": "début de mois",
+    "dt_mid_settle": "règlement de mi-mois",
+    "dt_other": "autres jours",
     "trk_cap": (
         "Une ligne par jour cible, le dernier passage pour ce jour. Naïf : le "
         "dernier écart connu reconduit."
@@ -1609,6 +1654,7 @@ FR.update({
         "l'ont dépassée."
     ),
     "dl_misses": "Plus grosses erreurs en direct",
+    "dl_daytype": "Erreurs du backtest par type de jour",
     "dl_hard": "Échéances les plus difficiles",
     "fwd_ye_tt": "fin d'année, historique seulement : médiane 60 jours du jour plus les primes des trois dernières fins d'année, médiane (min / max)",
 })

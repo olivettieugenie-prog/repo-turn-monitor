@@ -40,6 +40,12 @@ ARCHIVE_LOCAL = ROOT / "data" / "live" / "forward_archive.csv"
 DAILY_URL = RAW_URL.replace("forecast.csv", "daily.csv")
 DAILY_LOCAL = ROOT / "data" / "live" / "daily.csv"
 DAILY_MAIN = ROOT / "data" / "processed" / "daily.csv"
+# Standing Repo Facility take-up, refreshed by the same job (fetch_srf.py
+# --takeup-only). REPO_SRF_URL and REPO_SRF_LOCAL override it; the last
+# fallback is main's data/processed/srf_takeup.csv.
+SRF_URL = RAW_URL.replace("forecast.csv", "srf_takeup.csv")
+SRF_LOCAL = ROOT / "data" / "live" / "srf_takeup.csv"
+SRF_MAIN = ROOT / "data" / "processed" / "srf_takeup.csv"
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -111,6 +117,19 @@ def load_daily(url: str | None = None, local: Path | None = None, main: Path | N
     if df is not None:
         return df.sort_values("date").reset_index(drop=True), source
     snap = pd.read_csv(main or DAILY_MAIN, parse_dates=["date"])
+    return snap.sort_values("date").reset_index(drop=True), "main"
+
+
+def load_srf(url: str | None = None, local: Path | None = None, main: Path | None = None,
+             timeout: float = 10) -> tuple[pd.DataFrame, str]:
+    """SRF take-up: the data branch, then the local copy, then main's file.
+    Returns (table, 'github'|'local'|'main')."""
+    url = url or os.environ.get("REPO_SRF_URL", SRF_URL)
+    local = Path(local or os.environ.get("REPO_SRF_LOCAL", SRF_LOCAL))
+    df, source = load(url, local, timeout, dates=["date"], required="srf_bn")
+    if df is not None:
+        return df.sort_values("date").reset_index(drop=True), source
+    snap = pd.read_csv(main or SRF_MAIN, parse_dates=["date"])
     return snap.sort_values("date").reset_index(drop=True), "main"
 
 

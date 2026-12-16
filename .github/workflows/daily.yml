@@ -67,6 +67,9 @@ jobs:
               git show FETCH_HEAD:data/live/forward_archive.csv > data/live/forward_archive.csv
               echo "restored $(($(wc -l < data/live/forward_archive.csv) - 1)) archived path rows"
             fi
+            if git cat-file -e FETCH_HEAD:data/live/srf_takeup.csv 2>/dev/null; then
+              git show FETCH_HEAD:data/live/srf_takeup.csv > data/live/srf_takeup.csv
+            fi
           else
             echo "no data branch yet; starting a new log"
           fi
@@ -75,6 +78,12 @@ jobs:
         env:
           REPO_SKIP_FRED: "1"
         run: python src/forecast_next.py
+
+      - name: Standing Repo Facility take-up
+        # Refreshes the app's take-up tile. A failed fetch keeps the last
+        # file and never blocks the forecast.
+        continue-on-error: true
+        run: python src/fetch_srf.py --takeup-only --out data/live/srf_takeup.csv
 
       - name: Copy the rebuilt daily table for the app
         # forecast_next.py rebuilds the table with build_dataset.py --root
@@ -102,6 +111,10 @@ jobs:
           mkdir -p "$db/data/live"
           cp data/live/forecast.csv data/live/forward.csv data/live/daily.csv \
              data/live/forward_archive.csv "$db/data/live/"
+          if [ -f data/live/srf_takeup.csv ]; then
+            cp data/live/srf_takeup.csv "$db/data/live/"
+            git -C "$db" add data/live/srf_takeup.csv
+          fi
           cd "$db"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

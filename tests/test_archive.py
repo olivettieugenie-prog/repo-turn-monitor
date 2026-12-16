@@ -16,6 +16,8 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT / "tests"))
 
 os.environ.setdefault("REPO_DAILY_URL", "https://example.invalid/daily.csv")
+os.environ.setdefault("REPO_SRF_URL", "https://example.invalid/srf_takeup.csv")
+os.environ.setdefault("REPO_SRF_LOCAL", str(Path(__file__).resolve().parent / "no_srf.csv"))
 os.environ.setdefault("REPO_DAILY_LOCAL", str(Path(__file__).resolve().parent / "no_daily.csv"))
 os.environ.setdefault("REPO_ARCHIVE_URL", "https://example.invalid/forward_archive.csv")
 os.environ.setdefault("REPO_ARCHIVE_LOCAL", str(Path(__file__).resolve().parent / "no_archive.csv"))
