@@ -43,8 +43,8 @@ EN: dict[str, object] = {
     "title": "What the next repo turn will cost",
     "intro": (
         "Forecasts of where SOFR will print against the top of the Fed's "
-        "target range on the coming month-ends and quarter-ends, up to three "
-        "weeks ahead, with ranges tested on past turns. Ordinary days are "
+        "target range on the coming month-ends and quarter-ends, up to 15 "
+        "settlement days ahead, with ranges tested on past turns. Ordinary days are "
         "shown for context only: beyond a few days the model adds nothing to a "
         "simple autoregression. Public data from the New York Fed and the US "
         "Treasury."
@@ -687,7 +687,7 @@ FR: dict[str, object] = {
     "intro": (
         "Prévisions du niveau du SOFR par rapport au haut de la fourchette "
         "cible de la Fed pour les prochaines fins de mois et de trimestre, "
-        "jusqu'à trois semaines à l'avance, avec des fourchettes testées sur "
+        "jusqu'à 15 jours de règlement à l'avance, avec des fourchettes testées sur "
         "les passages passés. Les jours ordinaires sont affichés pour "
         "contexte : au-delà de quelques jours, le modèle n'apporte rien de plus "
         "qu'une simple autorégression. Données publiques de la Fed de New York "
@@ -1494,7 +1494,7 @@ EN.update({
     "hard_over": "print minus line, bp",
     "hard_cap": (
         "{n} out-of-sample turns from 2020, ranked by how far the print came "
-        "above the calibrated 90% line made the day before. {k} broke it."
+        "above the calibrated 90% line made from data up to the day before. {k} broke it."
     ),
     "dl_misses": "Largest live misses",
     "dl_daytype": "Backtest errors by day type",
@@ -1666,9 +1666,11 @@ FR.update({
 # card, forward-calendar toolbar, legend chips and table, D+n badges, footer
 # disclaimer.
 EN.update({
-    "eyebrow": "US repo · SOFR · every business day",
-    "lead_forecast": ("Every business day, before SOFR prints, the model forecasts the next print "
-                      "and the coming turns, then scores each call once the print is out."),
+    "eyebrow": "US repo · SOFR · weekday job",
+    "lead_forecast": ("A scheduled weekday job forecasts the next SOFR print and the turns up to "
+                      "15 settlement days ahead, before publication, then scores each call. Runs "
+                      "often land after the trading day: a forecast of the published rate, not a "
+                      "morning signal."),
     "lead_track": "Every live forecast, scored against the print, in public.",
     "lead_research": "The backtests behind the model: what it explains, what it beats, what it misses.",
     "chip_model": "LASSO",
@@ -1717,10 +1719,11 @@ EN.update({
 })
 
 FR.update({
-    "eyebrow": "Repo américain · SOFR · chaque jour ouvré",
-    "lead_forecast": ("Chaque jour ouvré, avant la publication du SOFR, le modèle prévoit la "
-                      "prochaine publication et les prochaines échéances, puis note chaque "
-                      "prévision dès que le taux est publié."),
+    "eyebrow": "Repo américain · SOFR · tâche en semaine",
+    "lead_forecast": ("Une tâche programmée en semaine prévoit la prochaine publication du SOFR et "
+                      "les échéances jusqu'à 15 jours de règlement, avant publication, puis note "
+                      "chaque prévision. Le calcul tombe souvent après la séance : une prévision "
+                      "du taux publié, pas un signal du matin."),
     "lead_track": "Chaque prévision en direct, notée face au taux publié, en public.",
     "lead_research": "Les backtests derrière le modèle : ce qu'il explique, ce qu'il bat, ce qu'il rate.",
     "chip_model": "LASSO",
@@ -1827,6 +1830,10 @@ EN.update({
         "2026 hike missed in SOFR only. Naive: last value carried forward."
     ),
     "dl_bench": "Turn benchmarks",
+    "outside_tested": "Outside tested horizon",
+    "outside_tested_cap": "The turn model is tested up to {max} settlement days ahead. A line appears once the turn is that close.",
+    "calc_untested": ("The window holds a turn more than {max} settlement days away ({dates}). The turn "
+                      "model is not tested that far out, so no price is given."),
     "nav_benchmark": "Benchmarks",
     "bm_title": "Which turn forecast is worth using?",
     "bm_lead": (
@@ -1868,6 +1875,10 @@ FR.update({
         "le 10 déc. 2026 raté en SOFR seulement. Naïf : dernière valeur reconduite."
     ),
     "dl_bench": "Comparaison des prévisions d'échéance",
+    "outside_tested": "Hors de l'horizon testé",
+    "outside_tested_cap": "Le modèle d'échéance est testé jusqu'à {max} jours de règlement. La ligne apparaît quand l'échéance est assez proche.",
+    "calc_untested": ("La période contient une échéance à plus de {max} jours de règlement ({dates}). Le "
+                      "modèle n'est pas testé si loin, donc aucun prix n'est donné."),
     "nav_benchmark": "Comparaisons",
     "bm_title": "Quelle prévision d'échéance vaut la peine ?",
     "bm_lead": (

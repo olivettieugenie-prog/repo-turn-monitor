@@ -171,7 +171,9 @@ def turn_cards_html(cards: list[dict], lang: str) -> str:
         else:
             cls = "flat"
             when = s["card_days"].format(d=c["days"])
-            if c.get("q90_bp") is not None:
+            if c.get("outside"):
+                value = s["outside_tested"]
+            elif c.get("q90_bp") is not None:
                 value = s["card_line"].format(v=num(c["q90_bp"], 1, lang, sign=True),
                                               s=num(c["sofr_pct"], 2, lang))
             else:

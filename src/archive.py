@@ -52,8 +52,10 @@ def turn_quantile_cols(fwd: pd.DataFrame, daily: pd.DataFrame,
         out[c] = np.nan
     kind = out["kind"].astype(object).where(out["kind"].notna(), "")
     for i in out.index[kind.isin(TURN_KINDS)]:
-        q = roll_cost.turn_quantiles(coefs, kind[i], st.scarcity, st.base_bp,
-                                     roll_cost.days_until(st, out.at[i, "date"]), policy)
+        left = roll_cost.days_until(st, out.at[i, "date"])
+        if not roll_cost.tested(left):
+            continue   # beyond the tested horizons: no turn line is logged
+        q = roll_cost.turn_quantiles(coefs, kind[i], st.scarcity, st.base_bp, left, policy)
         out.loc[i, QCOLS] = [q["q50"], q["q90"], q["q95"], q["horizon"]]
     return out
 

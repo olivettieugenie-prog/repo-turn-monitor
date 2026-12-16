@@ -102,29 +102,39 @@ class TurnsAppTest(unittest.TestCase):
                                      [T["turn_month-end"], T["turn_year-end"],
                                       T["turn_month-end"]])
                     me, ye = tab.iloc[0], tab.iloc[1]
+                    # main's frozen data end on 26 Oct 2026, so 30 Nov is more than
+                    # 15 settlement days out: beyond the tested horizons, no line.
                     for col in ("tt_col_p50", "tt_col_p90", "tt_col_p95"):
-                        self.assertRegex(me[T[col]], r"^[+-]\d")      # signed number
+                        self.assertEqual(me[T[col]], "—")
                         self.assertEqual(ye[T[col]], "—")
+                    self.assertEqual(me[T["tt_col_cov"]], T["outside_tested"])
                     self.assertEqual(ye[T["tt_col_cov"]], T["turns_ye_cell"])
                     self.assertEqual(ye[T["tt_col_n"]], "8")
                     txt = self.texts(at)
-                    for key in ("calc_central", "calc_p90", "calc_be", "calc_be_p90"):
-                        self.assertIn(T[key], txt)
-                    # The 30 November month-end is 15+ days out here, where the raw
-                    # median is kept: the dagger and its bias line must show.
-                    self.assertTrue(tab.iloc[0][T["tt_col_p50"]].endswith("†"))
-                    self.assertTrue(any(c.value.startswith(T["turns_raw_median"].split("{")[0])
-                                        for c in at.caption))
+                    import html as _h
+                    self.assertIn(_h.escape(T["outside_tested"]),
+                                  " ".join(h.proto.body for h in at.html))
+                    # The default window (to 7 Dec) holds that untested month-end.
+                    self.assertTrue(any(w.value.startswith(T["calc_untested"].split("{")[0])
+                                        for w in at.warning))
+                    self.assertNotIn(T["calc_central"], [m.label for m in at.metric])
                     note = at.code[0].value
                     self.assertTrue(note.startswith(T["note_kind_month-end"]))
-                    self.assertIn(T["client_line2"].split("{a}")[0].format(
-                        kinds=T["turns_month-end"]), note)
                     self.assertEqual(len(note.split("\n")), 2)
                     self.assertGreaterEqual(len(at.expander), 2)        # about, analogs
                     self.assertGreaterEqual(len(at.dataframe), 3)       # turns, analogs, rules
-                    verdicts = [T[f"calc_{v}"].split("{")[0] for v in ("term", "insure", "roll")]
-                    self.assertTrue(any(v in txt for v in verdicts))
-                    self.assertIn(T["calc_note"].split("{")[0], txt)
+
+    def test_window_without_turns_gets_a_verdict(self):
+        for lang in LANGS:
+            with self.subTest(lang=lang):
+                T = STRINGS[lang]
+                at = self.run_app(lang, window=(date(2026, 11, 10), date(2026, 11, 20)))
+                txt = self.texts(at)
+                for key in ("calc_central", "calc_p90", "calc_be", "calc_be_p90"):
+                    self.assertIn(T[key], txt)
+                verdicts = [T[f"calc_{v}"].split("{")[0] for v in ("term", "insure", "roll")]
+                self.assertTrue(any(v in txt for v in verdicts))
+                self.assertIn(T["calc_note"].split("{")[0], txt)
 
     def test_analog_picker_switches_turn(self):
         at = self.run_app()

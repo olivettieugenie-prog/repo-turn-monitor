@@ -195,5 +195,21 @@ class TestAr1(unittest.TestCase):
         self.assertAlmostEqual(c, float(b1.intercept_), places=1)
 
 
+
+class CutoffScarcityTest(unittest.TestCase):
+    """The live turn state uses ON RRP and TGA as of the forecast's as-of
+    date, not whatever the job downloaded later (peer review, 16 Dec 2026)."""
+
+    def test_uses_as_of_row_not_latest_download(self):
+        import roll_cost as rc
+        d = pd.DataFrame({"date": pd.to_datetime(["2026-12-08", "2026-12-09"]),
+                          "rrp_bn_t": [5.0, 6.0], "rrp_bn_lag1": [4.0, 5.0],
+                          "tga_bn_lag1": [800.0, 810.0]})
+        row = pd.Series({"as_of_date": "2026-12-08", "rrp_bn": 99.0, "tga_bn": 999.0})
+        self.assertEqual(rc.cutoff_scarcity(d, row), {"rrp_bn_lag1": 5.0, "tga_bn_lag1": 800.0})
+        missing = pd.Series({"as_of_date": "2026-12-01", "rrp_bn": 99.0, "tga_bn": 999.0})
+        self.assertEqual(rc.cutoff_scarcity(d, missing), {"rrp_bn_lag1": 99.0, "tga_bn_lag1": 999.0})
+
+
 if __name__ == "__main__":
     unittest.main()

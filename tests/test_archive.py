@@ -76,16 +76,28 @@ class ArchiveTest(unittest.TestCase):
         daily = pd.read_csv(ROOT / "data" / "processed" / "daily.csv", parse_dates=["date"])
         out = archive.turn_quantile_cols(fwd, daily, None)
         kind = out["kind"].fillna("")
-        self.assertTrue(out.loc[kind.isin(archive.TURN_KINDS), "q90_bp"].notna().all())
-        self.assertTrue(out.loc[~kind.isin(archive.TURN_KINDS), "q90_bp"].isna().all())
-        i = out.index[kind.isin(archive.TURN_KINDS)][0]
         st = roll_cost.build_state(daily, None)
-        q = roll_cost.turn_quantiles(pd.read_csv(ROOT / "data" / "processed" /
-                                                 "turn_quantile_coefs_horizon.csv"),
-                                     kind[i], st.scarcity, st.base_bp,
-                                     roll_cost.days_until(st, out.at[i, "date"]),
-                                     roll_cost.median_policy())
-        self.assertAlmostEqual(out.at[i, "q90_bp"], q["q90"])
+        near = out["date"].map(lambda d: roll_cost.tested(roll_cost.days_until(st, d)))
+        turn = kind.isin(archive.TURN_KINDS)
+        self.assertTrue(out.loc[turn & near, "q90_bp"].notna().all())
+        self.assertTrue(out.loc[~turn | ~near, "q90_bp"].isna().all())   # untested: no line
+        for i in out.index[turn & near]:
+            q = roll_cost.turn_quantiles(pd.read_csv(ROOT / "data" / "processed" /
+                                                     "turn_quantile_coefs_horizon.csv"),
+                                         kind[i], st.scarcity, st.base_bp,
+                                         roll_cost.days_until(st, out.at[i, "date"]),
+                                         roll_cost.median_policy())
+            self.assertAlmostEqual(out.at[i, "q90_bp"], q["q90"])
+
+    def test_line_within_tested_horizon(self):
+        """A turn 10 settlement days after the data gets its calibrated line."""
+        daily = pd.read_csv(ROOT / "data" / "processed" / "daily.csv", parse_dates=["date"])
+        st = roll_cost.build_state(daily, None)
+        fwd = pd.DataFrame({"h": [1], "date": ["2026-10-30"], "kind": ["month-end"]})
+        out = archive.turn_quantile_cols(fwd, daily, None)
+        self.assertTrue(roll_cost.tested(roll_cost.days_until(st, "2026-10-30")))
+        self.assertTrue(out["q90_bp"].notna().all())
+        self.assertFalse(roll_cost.tested(roll_cost.MAX_TESTED_DAYS + 1))
 
     def test_append_creates_then_extends(self):
         with tempfile.TemporaryDirectory() as tmp:

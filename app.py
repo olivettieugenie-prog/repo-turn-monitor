@@ -327,8 +327,11 @@ def forward_panel() -> None:
         turns = []
         for _, r in f[f["kind"].isin(["month-end", "quarter-end"])].iterrows():
             if latest:
+                left_r = roll_cost.days_until(STATE, r["date"])
+                if not roll_cost.tested(left_r):
+                    continue   # beyond the tested horizons: no turn line
                 q = roll_cost.turn_quantiles(COEFS, r["kind"], STATE.scarcity, STATE.base_bp,
-                                             roll_cost.days_until(STATE, r["date"]), POLICY)
+                                             left_r, POLICY)
             elif pd.notna(r.get("q90_bp", np.nan)):
                 q = {"q50": r["q50_bp"], "q90": r["q90_bp"], "q95": r["q95_bp"],
                      "horizon": int(r["turn_horizon"])}
@@ -495,6 +498,9 @@ def hero_column() -> None:
                     base=n(STATE.base_bp, 0, sign=True),
                     lo3=n(STATE.base_bp + last3.min(), 0, sign=True),
                     hi3=n(STATE.base_bp + last3.max(), 0, sign=True)))
+            elif not roll_cost.tested(left):
+                st.metric(label, T["outside_tested"])
+                st.caption(T["outside_tested_cap"].format(max=roll_cost.MAX_TESTED_DAYS))
             else:
                 q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
                 sc = TSCORE.loc[(k0, q["horizon"])]
@@ -567,6 +573,8 @@ def turn_cards(past_only: bool = False) -> None:
         c = {"date": pd.Timestamp(d), "kind": k, "days": left}
         if k == "year-end":
             c["hist_bp"] = float(hist.median())
+        elif not roll_cost.tested(left):
+            c["outside"] = True
         else:
             q = roll_cost.turn_quantiles(COEFS, k, STATE.scarcity, STATE.base_bp, left, POLICY)
             c.update(q90_bp=q["q90"], sofr_pct=STATE.target_hi + q["q90"] / 100)
@@ -798,6 +806,11 @@ def turns_table(turns) -> pd.DataFrame:
             row.update({T["tt_col_p50"]: dash, T["tt_col_p90"]: dash, T["tt_col_p95"]: dash,
                         T["tt_col_sofr95"]: dash, T["tt_col_cov"]: T["turns_ye_cell"],
                         T["tt_col_n"]: str(int((daily["year_end"] == 1).sum()))})
+        elif not roll_cost.tested(left):
+            r.update(note=f"beyond the tested {roll_cost.MAX_TESTED_DAYS} settlement days")
+            row.update({T["tt_col_p50"]: dash, T["tt_col_p90"]: dash, T["tt_col_p95"]: dash,
+                        T["tt_col_sofr95"]: dash, T["tt_col_cov"]: T["outside_tested"],
+                        T["tt_col_n"]: dash})
         else:
             q = roll_cost.turn_quantiles(COEFS, kind, STATE.scarcity, STATE.base_bp, left, POLICY)
             sc = TSCORE.loc[(kind, q["horizon"])]
@@ -962,7 +975,11 @@ def calc_panel() -> None:
         if res["fomc"]:
             st.warning(T["calc_fomc"].format(
                 dates=", ".join(desk.long_date(x, LANG) for x in res["fomc"])))
-        if res["year_end"] and not res["fomc"] and not res["too_early"]:
+        if res.get("untested"):
+            st.warning(T["calc_untested"].format(
+                max=roll_cost.MAX_TESTED_DAYS,
+                dates=", ".join(desk.long_date(x, LANG) for x in res["untested"])))
+        if res["year_end"] and not res["fomc"] and not res["too_early"] and not res.get("untested"):
             year_end_block(res)
         if "central_pct" not in res:
             return

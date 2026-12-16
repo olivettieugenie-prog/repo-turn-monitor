@@ -124,6 +124,16 @@ def ar1_coefs(daily: pd.DataFrame, window: int = 500) -> tuple[float, float]:
     return float(c), float(phi)
 
 
+# The turn model is scored at 1, 5, 10 and 15 settlement days ahead. A turn
+# further out would reuse the 15-day fit: an extrapolation that would look
+# like a validated forecast (peer review, 16 Dec 2026), so none is shown.
+MAX_TESTED_DAYS = 15
+
+
+def tested(days_left: int) -> bool:
+    return days_left <= MAX_TESTED_DAYS
+
+
 def horizon_for(days_left: int, horizons) -> int:
     """The scored horizon closest to the settlement days left; ties go shorter."""
     return min(sorted(horizons), key=lambda h: abs(h - days_left))
@@ -196,6 +206,24 @@ def line_drivers(coefs: pd.DataFrame, kind: str, scarcity: dict, base_bp: float,
     return out
 
 
+def cutoff_scarcity(d: pd.DataFrame, live_row: pd.Series) -> dict:
+    """ON RRP and TGA as of the forecast's data cutoff (its as-of date), not
+    the latest values downloaded when the job ran. The job often runs after
+    the target day, when a newer ON RRP is already out (peer review, 16 Dec
+    2026: 23 of 24 scored rows logged an ON RRP dated on or after the target).
+    The backtest's state is the as-of day's ON RRP (published 1:15 p.m. ET
+    that day); TGA is the last balance before the as-of day, which the Daily
+    Treasury Statement has published by then. Falls back to the logged levels
+    when the as-of row is missing."""
+    row = d[d["date"] == pd.Timestamp(live_row["as_of_date"])] if "as_of_date" in live_row else d.iloc[0:0]
+    if len(row):
+        r = row.iloc[-1]
+        rrp = r["rrp_bn_t"] if pd.notna(r.get("rrp_bn_t")) else r["rrp_bn_lag1"]
+        if pd.notna(rrp) and pd.notna(r["tga_bn_lag1"]):
+            return {"rrp_bn_lag1": float(rrp), "tga_bn_lag1": float(r["tga_bn_lag1"])}
+    return {"rrp_bn_lag1": float(live_row["rrp_bn"]), "tga_bn_lag1": float(live_row["tga_bn"])}
+
+
 def build_state(daily: pd.DataFrame, live_row: pd.Series | None = None,
                 oos: pd.DataFrame | None = None) -> State:
     """Pricing state from the latest live forecast if there is one, otherwise
@@ -216,8 +244,7 @@ def build_state(daily: pd.DataFrame, live_row: pd.Series | None = None,
                      base_bp=float(live_row["base_bp"]),
                      target_hi=float(live_row["target_hi"]), ar_c=c, ar_phi=phi,
                      err_q90=float(live_row["upper_bp"] - live_row["forecast_bp"]),
-                     scarcity={"rrp_bn_lag1": float(live_row["rrp_bn"]),
-                               "tga_bn_lag1": float(live_row["tga_bn"]),
+                     scarcity={**cutoff_scarcity(d, live_row),
                                "last_spread": last_spread(anchor)})
     err_q90 = np.nan
     if oos is not None:
@@ -286,6 +313,10 @@ def price(start, end, quote_pct: float, st: State, coefs: pd.DataFrame,
     res["year_end"] = [d for d in days["date"] if turn_kind(d) == "year-end"]
     res["too_early"] = bool(days["date"].min() < st.anchor_date)
     if res["fomc"] or res["too_early"]:
+        return res
+    res["untested"] = [d for d in days["date"] if turn_kind(d) in ("month-end", "quarter-end")
+                       and not tested(days_until(st, d))]
+    if res["untested"]:
         return res
     is_ye = days["date"].isin(res["year_end"])
     rest = days[~is_ye]
