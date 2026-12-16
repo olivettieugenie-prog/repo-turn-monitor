@@ -23,7 +23,7 @@ COEFS = pd.read_csv(ROOT / "data" / "processed" / "turn_quantile_coefs.csv")
 def state(**kw) -> rc.State:
     base = dict(anchor_date=pd.Timestamp("2026-11-09"), anchor_dev=0.0, base_bp=-11.0,
                 target_hi=4.0, ar_c=0.0, ar_phi=0.5, err_q90=2.0,
-                scarcity={"rrp_bn_lag1": 1.0, "tga_bn_lag1": 900.0})
+                scarcity={"rrp_bn_lag1": 1.0, "tga_bn_lag1": 900.0, "last_spread": -9.0})
     base.update(kw)
     return rc.State(**base)
 
@@ -89,6 +89,21 @@ class TestHorizons(unittest.TestCase):
         self.assertEqual(rc.days_until(st, "2026-11-09"), 1)
         # 9, 10, 12, 13, 16-20, 23-25, 27, 30 Nov = 14; Veterans Day and Thanksgiving closed
         self.assertEqual(rc.days_until(st, "2026-11-30"), 14)
+
+    def test_one_day_turn_line_follows_the_last_print(self):
+        # Only the one-day fit uses the last print; further out it is ignored.
+        lo, hi = state(), state(scarcity={**state().scarcity, "last_spread": 10.0})
+        q1 = [rc.turn_quantiles(self.HCOEFS, "month-end", s.scarcity, s.base_bp, 1)["q90"]
+              for s in (lo, hi)]
+        q10 = [rc.turn_quantiles(self.HCOEFS, "month-end", s.scarcity, s.base_bp, 10)["q90"]
+               for s in (lo, hi)]
+        self.assertGreater(q1[1], q1[0])
+        self.assertEqual(q10[0], q10[1])
+
+    def test_state_last_spread_is_the_print_before_the_anchor(self):
+        st = rc.build_state(DAILY)
+        last = DAILY.sort_values("date").iloc[-1]
+        self.assertEqual(st.scarcity["last_spread"], float(last["spread_hi_bp"]))
 
     def test_shift_is_added(self):
         st = state()

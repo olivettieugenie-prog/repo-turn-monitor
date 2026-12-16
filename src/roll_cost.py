@@ -45,6 +45,20 @@ from market_calendar import (business_days, fomc_meetings, next_business_day,
 
 ROOT = Path(__file__).resolve().parent.parent
 FEATURES = ["is_qe", "rrp_bn_lag1", "tga_bn_lag1", "base_bp"]
+# Used only by the one-day turn fit: SOFR minus the top of the range on the
+# state's data date (turn_quantiles.HORIZON_EXTRA).
+EXTRA = ["last_spread"]
+
+
+def predict_row(r: pd.Series, x: dict) -> float:
+    """intercept + sum(coef * x); an extra input with a zero or missing
+    coefficient is not needed in x."""
+    out = float(r["intercept"])
+    for f in FEATURES + EXTRA:
+        c = float(r.get(f, 0.0)) if pd.notna(r.get(f, 0.0)) else 0.0
+        if c != 0.0:
+            out += c * float(x[f])
+    return out
 WINSOR_BP = 25.0
 
 
@@ -152,9 +166,33 @@ def turn_quantiles(coefs: pd.DataFrame, kind: str, scarcity: dict, base_bp: floa
         out["median_at_or_below"] = float(row["at_or_below_used"])
         if not row["use_calibrated"]:
             shift[list(coefs["quantile"]).index("q50")] = 0.0   # keep the raw median
-    q = [float(r["intercept"] + sum(r[f] * x[f] for f in FEATURES)) for _, r in coefs.iterrows()]
+    q = [predict_row(r, x) for _, r in coefs.iterrows()]
     q = np.maximum.accumulate(np.asarray(q) + shift)
     out.update(zip(coefs["quantile"], q))
+    return out
+
+
+def line_drivers(coefs: pd.DataFrame, kind: str, scarcity: dict, base_bp: float,
+                 days_left: int, daily: pd.DataFrame, quantile: str = "q90") -> dict:
+    """What moves a turn's line away from an average past turn: for each input
+    of the fit at that horizon, coefficient times (today's value minus its
+    mean over past month- and quarter-ends), in bp. The calibration shift is
+    the same for every turn, so it drops out. Inputs with a zero coefficient
+    are left out; the contributions sum to the line minus the average line."""
+    h = horizon_for(days_left, coefs["horizon"].unique())
+    r = coefs[(coefs["horizon"] == h) & (coefs["quantile"] == quantile)].iloc[0]
+    d = daily.sort_values("date").reset_index(drop=True)
+    turns = d[(d["month_end"] == 1) & (d["year_end"] == 0)]
+    past = pd.DataFrame({"is_qe": turns["quarter_end"].astype(float),
+                         "rrp_bn_lag1": turns["rrp_bn_lag1"], "tga_bn_lag1": turns["tga_bn_lag1"],
+                         "base_bp": turns["base_bp"],
+                         "last_spread": d["spread_hi_bp"].shift(1).loc[turns.index]})
+    x = {"is_qe": float(kind == "quarter-end"), "base_bp": base_bp, **scarcity}
+    out = {}
+    for f in FEATURES + EXTRA:
+        c = float(r.get(f, 0.0) or 0.0)
+        if c != 0.0 and f in x:
+            out[f] = c * (float(x[f]) - float(past[f].mean()))
     return out
 
 
@@ -165,24 +203,34 @@ def build_state(daily: pd.DataFrame, live_row: pd.Series | None = None,
     c, phi = ar1_coefs(daily)
     d = daily.sort_values("date")
     last = d.iloc[-1]
+    def last_spread(anchor: pd.Timestamp) -> float:
+        """SOFR minus top of range on the state's data date, the day before
+        the anchor (or the latest print before it)."""
+        known = d[d["date"] <= previous_business_day(anchor)]
+        return float((known if len(known) else d)["spread_hi_bp"].iloc[-1])
+
     if live_row is not None:
-        return State(anchor_date=pd.Timestamp(live_row["target_date"]),
+        anchor = pd.Timestamp(live_row["target_date"])
+        return State(anchor_date=anchor,
                      anchor_dev=float(live_row["forecast_bp"]),
                      base_bp=float(live_row["base_bp"]),
                      target_hi=float(live_row["target_hi"]), ar_c=c, ar_phi=phi,
                      err_q90=float(live_row["upper_bp"] - live_row["forecast_bp"]),
                      scarcity={"rrp_bn_lag1": float(live_row["rrp_bn"]),
-                               "tga_bn_lag1": float(live_row["tga_bn"])})
+                               "tga_bn_lag1": float(live_row["tga_bn"]),
+                               "last_spread": last_spread(anchor)})
     err_q90 = np.nan
     if oos is not None:
         e = (oos["y"] - oos["two_stage"]).dropna().to_numpy()[-250:]
         err_q90 = float(np.quantile(e, 0.9))
     rrp = last["rrp_bn_t"] if pd.notna(last["rrp_bn_t"]) else last["rrp_bn_lag1"]
-    return State(anchor_date=next_business_day(last["date"]),
+    anchor = next_business_day(last["date"])
+    return State(anchor_date=anchor,
                  anchor_dev=c + phi * float(np.clip(last["dev_bp"], -WINSOR_BP, WINSOR_BP)),
                  base_bp=float(d["spread_hi_bp"].iloc[-60:].median()),
                  target_hi=float(last["target_hi"]), ar_c=c, ar_phi=phi, err_q90=err_q90,
-                 scarcity={"rrp_bn_lag1": float(rrp), "tga_bn_lag1": float(last["tga_bn_lag1"])})
+                 scarcity={"rrp_bn_lag1": float(rrp), "tga_bn_lag1": float(last["tga_bn_lag1"]),
+                           "last_spread": last_spread(anchor)})
 
 
 # ------------------------------------------------------------------- price
@@ -261,9 +309,18 @@ def price(start, end, quote_pct: float, st: State, coefs: pd.DataFrame,
 
 
 def year_end_history(daily: pd.DataFrame) -> pd.DataFrame:
-    """SOFR minus the top of the range on every past year-end in the data."""
-    ye = daily[daily["year_end"] == 1][["date", "spread_hi_bp"]]
-    return ye.rename(columns={"spread_hi_bp": "printed_bp"}).reset_index(drop=True)
+    """SOFR minus the top of the range on every past year-end in the data,
+    with the trailing 60-day median of that spread known the day before
+    (base_bp) and the year-end premium over it (premium_bp).
+
+    The raw prints mix regimes: from 2020 to 2022 reserves were abundant and
+    every year-end printed near the bottom of the range. The premium over
+    the median removes the regime level, as the one-day model's target does,
+    so past premiums can be laid on today's median."""
+    ye = daily[daily["year_end"] == 1][["date", "spread_hi_bp", "base_bp"]]
+    ye = ye.rename(columns={"spread_hi_bp": "printed_bp"}).reset_index(drop=True)
+    ye["premium_bp"] = ye["printed_bp"] - ye["base_bp"]
+    return ye
 
 
 def verdict(res: dict) -> str | None:

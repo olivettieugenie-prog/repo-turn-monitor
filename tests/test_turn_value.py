@@ -38,7 +38,7 @@ class TurnValueTest(unittest.TestCase):
     def test_hit_counts_match_turn_naive_ranges(self):
         tv.check_hits(self.s, pd.read_csv(PROC / "turn_naive_ranges.csv"))
         qe = self.s[self.s["type"] == "quarter-end"].set_index(["method", "horizon"])["hits"]
-        self.assertEqual([qe[("calibrated model", h)] for h in (1, 5, 10, 15)], [15, 16, 16, 15])
+        self.assertEqual([qe[("calibrated model", h)] for h in (1, 5, 10, 15)], [16, 16, 16, 15])
         self.assertEqual([qe[("naive range", h)] for h in (1, 5, 10, 15)], [8, 8, 9, 10])
         n = self.s.groupby("type")["n"].first()
         self.assertEqual((n["quarter-end"], n["month-end"]), (16, 40))

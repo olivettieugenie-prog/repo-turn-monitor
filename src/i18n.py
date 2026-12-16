@@ -58,6 +58,14 @@ EN: dict[str, object] = {
         "† Raw median: calibration did not reduce its bias at the {h}-day "
         "horizon, where {above}% of past {kinds} printed above it."
     ),
+    "turns_drivers": (
+        "What moves the {date} line against an average past turn: {parts}."
+    ),
+    "drv_is_qe": "quarter-end {v} bp",
+    "drv_rrp_bn_lag1": "ON RRP {v} bp",
+    "drv_tga_bn_lag1": "TGA {v} bp",
+    "drv_base_bp": "60-day median {v} bp",
+    "drv_last_spread": "last print {v} bp",
     "turns_state": (
         "State: ON RRP {rrp} bn, TGA {tga} bn, 60-day median {base} bp. "
         "Calibrated quantiles at the horizon closest to the days left."
@@ -375,6 +383,7 @@ EN: dict[str, object] = {
     ),
     "ye_year": "year",
     "ye_print": "printed, bp",
+    "ye_premium": "over 60-day median, bp",
     "calc_early": "The first day that can be priced is {date}; move the start there or later.",
     "calc_empty": "The end must come after the start.",
     "calc_note": (
@@ -691,6 +700,14 @@ FR: dict[str, object] = {
         "† Médiane brute : la calibration n'a pas réduit son biais à l'horizon "
         "de {h} jours, où {above} % des {kinds} passées se sont fixées au-dessus."
     ),
+    "turns_drivers": (
+        "Ce qui écarte la ligne du {date} d'une échéance passée moyenne : {parts}."
+    ),
+    "drv_is_qe": "fin de trimestre {v} pb",
+    "drv_rrp_bn_lag1": "ON RRP {v} pb",
+    "drv_tga_bn_lag1": "TGA {v} pb",
+    "drv_base_bp": "médiane 60 jours {v} pb",
+    "drv_last_spread": "dernier fixing {v} pb",
     "turns_state": (
         "État : ON RRP {rrp} Md, TGA {tga} Md, médiane sur 60 jours {base} pb. "
         "Quantiles calibrés à l'horizon le plus proche des jours restants."
@@ -1021,6 +1038,7 @@ FR: dict[str, object] = {
     ),
     "ye_year": "année",
     "ye_print": "fixé, pb",
+    "ye_premium": "au-dessus de la médiane 60 j, pb",
     "calc_early": "Le premier jour évaluable est le {date} ; décaler le début à cette date ou après.",
     "calc_empty": "La fin doit suivre le début.",
     "calc_note": (
@@ -1345,8 +1363,9 @@ EN.update({
     ),
     "hero_ye_value": "history only",
     "hero_ye_cap": (
-        "No model for year-ends. Past {n}: median {med} bp, highest {max} bp "
-        "vs top of range."
+        "No model for year-ends. Past {n} printed {pmin} to {pmax} bp over their "
+        "60-day median, the last three {last3}. On today's median ({base} bp) "
+        "the last three would give {lo3} to {hi3} bp vs top of range."
     ),
     "hero_rec_label": "Live record since {start}",
     "hero_rec_value": "{k}/{n} in range",
@@ -1456,7 +1475,7 @@ EN.update({
     ),
     "dl_misses": "Largest live misses",
     "dl_hard": "Hardest backtest turns",
-    "fwd_ye_tt": "year-end: history only, median and highest past print",
+    "fwd_ye_tt": "year-end, history only: today's 60-day median plus the last three year-end premiums, median (lowest / highest)",
 })
 
 FR.update({
@@ -1475,8 +1494,10 @@ FR.update({
     ),
     "hero_ye_value": "historique seulement",
     "hero_ye_cap": (
-        "Pas de modèle pour les fins d'année. {n} passées : médiane {med} pb, "
-        "maximum {max} pb vs haut de fourchette."
+        "Pas de modèle pour les fins d'année. Les {n} passées se sont fixées "
+        "de {pmin} à {pmax} pb au-dessus de leur médiane sur 60 jours, les trois "
+        "dernières à {last3}. Sur la médiane du jour ({base} pb), ces trois "
+        "dernières donneraient {lo3} à {hi3} pb vs haut de fourchette."
     ),
     "hero_rec_label": "Suivi en direct depuis le {start}",
     "hero_rec_value": "{k}/{n} dans la fourchette",
@@ -1589,7 +1610,7 @@ FR.update({
     ),
     "dl_misses": "Plus grosses erreurs en direct",
     "dl_hard": "Échéances les plus difficiles",
-    "fwd_ye_tt": "fin d'année : historique seulement, médiane et maximum passés",
+    "fwd_ye_tt": "fin d'année, historique seulement : médiane 60 jours du jour plus les primes des trois dernières fins d'année, médiane (min / max)",
 })
 
 

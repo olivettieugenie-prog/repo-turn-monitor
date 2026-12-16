@@ -58,6 +58,21 @@ class TestHorizonCalibration(unittest.TestCase):
             self.assertLess(pd.Timestamp(src["rrp_lag1_date"]), pd.Timestamp(src["date"]))
             self.assertEqual(r["made_date"], d.at[int(r["row"]) - h, "date"])
 
+    def test_last_spread_is_the_print_on_the_forecast_date(self):
+        t = tq.turn_days(DAILY)
+        spread = DAILY.set_index("date")["spread_hi_bp"]
+        for h in tq.HORIZONS:
+            pool = tq.horizon_turns(t, DAILY, h)
+            self.assertTrue((pool["made_date"] < pool["date"]).all())
+            self.assertTrue(np.allclose(pool["last_spread"],
+                                        spread.loc[pool["made_date"]].to_numpy()))
+
+    def test_one_day_fit_alone_uses_last_spread(self):
+        coefs = pd.read_csv(ROOT / "data" / "processed" / "turn_quantile_coefs_horizon.csv")
+        by_h = coefs.groupby("horizon")["last_spread"].apply(lambda s: bool((s != 0).any()))
+        self.assertTrue(by_h[1])
+        self.assertFalse(by_h.drop(1).any())
+
     def test_calibration_ignores_turns_not_yet_printed(self):
         t = tq.turn_days(DAILY)
         fc = tq.walk_forward_horizon(tq.horizon_turns(t, DAILY, 10), 10)
