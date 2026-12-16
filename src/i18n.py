@@ -177,8 +177,8 @@ EN: dict[str, object] = {
         "(SOFR, EFFR, ON RRP, SRF) · [Daily Treasury Statement]"
         "(https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/) (TGA) · "
         "[FOMC implementation notes and calendar](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) "
-        "· code and data: [github.com/olivettieugenie-prog/repo-corridor]"
-        "(https://github.com/olivettieugenie-prog/repo-corridor)"
+        "· code and data: [github.com/olivettieugenie-prog/repo-turn-monitor]"
+        "(https://github.com/olivettieugenie-prog/repo-turn-monitor)"
     ),
     "dl_title": "Download the tables as CSV",
     "dl_strip": "Market strip",
@@ -822,8 +822,8 @@ FR: dict[str, object] = {
         "(SOFR, EFFR, ON RRP, SRF) · [Daily Treasury Statement]"
         "(https://fiscaldata.treasury.gov/datasets/daily-treasury-statement/) (TGA) · "
         "[notes de mise en œuvre et calendrier du FOMC](https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm) "
-        "· code et données : [github.com/olivettieugenie-prog/repo-corridor]"
-        "(https://github.com/olivettieugenie-prog/repo-corridor)"
+        "· code et données : [github.com/olivettieugenie-prog/repo-turn-monitor]"
+        "(https://github.com/olivettieugenie-prog/repo-turn-monitor)"
     ),
     "dl_title": "Télécharger les tableaux en CSV",
     "dl_strip": "Bandeau de marché",

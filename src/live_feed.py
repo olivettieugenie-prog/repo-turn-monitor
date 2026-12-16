@@ -21,7 +21,7 @@ from pathlib import Path
 import pandas as pd
 
 ROOT = Path(__file__).resolve().parent.parent
-RAW_URL = ("https://raw.githubusercontent.com/olivettieugenie-prog/repo-corridor/"
+RAW_URL = ("https://raw.githubusercontent.com/olivettieugenie-prog/repo-turn-monitor/"
            "data/data/live/forecast.csv")
 LOCAL = Path(os.environ.get("REPO_LIVE_LOCAL", ROOT / "data" / "live" / "forecast.csv"))
 DATES = ["as_of_date", "target_date"]
@@ -73,7 +73,7 @@ def load(url: str | None = None, local: Path | None = None, timeout: float = 10,
     url = url or os.environ.get("REPO_LIVE_URL", RAW_URL)
     local = Path(local or os.environ.get("REPO_LIVE_LOCAL", LOCAL))
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "repo-corridor-app"})
+        req = urllib.request.Request(url, headers={"User-Agent": "repo-turn-monitor-app"})
         with urllib.request.urlopen(req, timeout=timeout, context=_ssl_context()) as r:
             text = r.read().decode("utf-8")
         df = _parse(text, dates, required)
