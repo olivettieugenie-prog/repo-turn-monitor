@@ -33,7 +33,8 @@ import pandas as pd  # noqa: E402
 import dashboard as db  # noqa: E402
 from i18n import LANGS, STRINGS  # noqa: E402
 
-HEADING = {"forward": "fwd_title", "turns": "turns_title", "term-roll": "calc_title",
+HEADING = {"race": "race_title", "forward": "fwd_title", "turns": "turns_title",
+           "how": "how_title", "limits": "lim_title",
            "track": "track_title", "evolution": "evo_title", "horizon": "hz_title",
            "calendar": "s2", "corridor": "s1", "model": "s3", "confidence": "s6",
            "carry": "s4", "value": "s5", "method": "method_title"}
@@ -80,8 +81,9 @@ class LayoutTest(unittest.TestCase):
                     self.assertEqual(set(anchors), set(db.ALL_SECTIONS))
                     for sec, key in HEADING.items():
                         self.assertEqual(anchors[sec], STRINGS[lang][key])
+                    # No sticky section links: the full research sits in one expander.
                     nav = " ".join(h.proto.body for h in at.html)
-                    self.assertEqual(re.findall(r'href="#([\w-]+)"', nav), db.SECTIONS)
+                    self.assertEqual(re.findall(r'href="#([\w-]+)"', nav), [])
                     self.assertGreaterEqual(len(at.expander), 9)     # analogs + 8 in Method
 
     def test_tables_and_no_download_grid(self):
@@ -105,7 +107,7 @@ class LayoutTest(unittest.TestCase):
                     T = STRINGS[lang]
                     at = self.run_app(lang, theme)
                     heads = [h.value for h in at.subheader]
-                    self.assertEqual(heads[0], T["fwd_title"])
+                    self.assertEqual(heads[:2], [T["race_title"], T["fwd_title"]])
                     caps = " ".join(c.value for c in at.caption)
                     sc = pd.read_csv(ROOT / "data" / "processed" / "forward_backtest.csv")
                     turn = sc[sc["days"] == "turn days"]["coverage80"]

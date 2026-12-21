@@ -14,16 +14,17 @@ import pandas as pd
 from i18n import STRINGS, num
 
 ROOT = Path(__file__).resolve().parent.parent
-# The page has three tabs. Anchors only scroll within the visible tab, so the
-# sticky section links cover the long Research tab alone.
+# Two pages since the third pass after the reference site (21 Dec 2026):
+# Forecast, with Forecast and Performance tabs (the old Track record page),
+# and How it works, whose full research is folded in one expander. With a
+# live log the Forecast page also shows "best" (which model did best).
 TABS = {
-    "forecast": ["forward", "term-roll"],
-    "track": ["track", "evolution", "horizon"],
-    "research": ["benchmark", "turns", "calendar", "corridor", "model", "daytype", "confidence", "carry",
-                 "value", "method"],
+    "forecast": ["race", "forward", "track", "evolution", "horizon"],
+    "research": ["how", "benchmark", "limits", "turns", "calendar", "corridor", "model", "daytype",
+                 "confidence", "carry", "value", "method"],
 }
 # Day-type errors sit inside the Model section, so they get no link of their own.
-SECTIONS = [s for s in TABS["research"] if s != "daytype"]
+SECTIONS = [s for s in TABS["research"] if s not in ("daytype", "how", "limits")]
 ALL_SECTIONS = [s for tab in TABS.values() for s in tab]
 
 

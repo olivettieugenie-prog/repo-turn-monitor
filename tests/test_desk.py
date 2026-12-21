@@ -143,9 +143,11 @@ class DeskAppTest(unittest.TestCase):
                     log = make_log(5, 3)
                     start = desk.long_date(log["target_date"].min(), lang)
                     s = log.dropna(subset=["realised_bp"])
-                    # The live record is one line in the Forecast print card.
-                    self.assertIn(T["hero_rec_line"].format(k=int(s["hit"].sum()), n=len(s),
-                                                            start=start).rpartition(" · ")[0], txt)
+                    # The live record is the which-model-did-best table on Forecast.
+                    self.assertIn(T["best_title"], [h.value for h in at.subheader])
+                    best = " ".join(h.proto.body for h in at.html if "best-table" in h.proto.body)
+                    self.assertIn(T["lb_model"], best)
+                    self.assertIn("AR(1)", best)
                     self.assertNotIn(T["desk_src_local"], txt)
 
     def test_stale_forecast_warning(self):
@@ -326,3 +328,25 @@ class RunInputsTest(unittest.TestCase):
                          pd.Timestamp("2026-12-17"))
         self.assertEqual(desk.latest_published("rates", "2026-12-21T16:00:00Z"),
                          pd.Timestamp("2026-12-18"))
+
+
+class LevelBenchmarksTest(unittest.TestCase):
+    def test_scores_three_forecasts_on_the_same_days(self):
+        f = pd.DataFrame({"realised_sofr_pct": [4.00, 4.10, 4.20],
+                          "implied_sofr_pct": [4.01, 4.10, 4.15],
+                          "forecast_bp": [0.0, 0.0, 0.0], "ar1_bp": [2.0, 2.0, 2.0],
+                          "naive_sofr": [3.98, 4.00, 4.10]})
+        b = desk.level_benchmarks(f).set_index("model")
+        self.assertEqual(list(b.index), ["model", "ar1", "naive"])
+        self.assertAlmostEqual(b.loc["model", "mae_bp"], 2.0)          # 1, 0, 5
+        self.assertAlmostEqual(b.loc["naive", "mae_bp"], 22 / 3)       # 2, 10, 10
+        self.assertAlmostEqual(b.loc["model", "bias_bp"], 4 / 3)       # -1, 0, +5
+        self.assertAlmostEqual(b.loc["model", "worst_bp"], 5.0)
+        self.assertAlmostEqual(b["closest_share"].sum(), 1.0)
+        self.assertAlmostEqual(b.loc["model", "gain_vs_naive"], 1 - 2.0 / (22 / 3))
+
+    def test_no_naive_leaves_it_out(self):
+        f = pd.DataFrame({"realised_sofr_pct": [4.0], "implied_sofr_pct": [4.01],
+                          "forecast_bp": [0.0], "ar1_bp": [1.0]})
+        b = desk.level_benchmarks(f)
+        self.assertEqual(list(b["model"]), ["model", "ar1"])

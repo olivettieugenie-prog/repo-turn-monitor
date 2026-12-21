@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import re
 import sys
 import tempfile
 import unittest
@@ -38,6 +39,15 @@ def truncated(tmp: Path, last: str = "2026-09-30") -> Path:
     d[d["date"] <= last].to_csv(path, index=False)
     return path
 
+
+
+def header_text(at) -> str:
+    """The header's one status line, as text (st.html, see status_line_html)."""
+    import html as _h
+    for h in at.html:
+        if "hdr-status" in h.proto.body:
+            return _h.unescape(re.sub(r"<[^>]+>", "", h.proto.body))
+    return ""
 
 class TestLoadDaily(unittest.TestCase):
     def setUp(self):
@@ -135,7 +145,7 @@ class TestHeaderFollowsTheTable(unittest.TestCase):
                 self.assertEqual(len(at.exception), 0, at.exception)
                 T = STRINGS[lang]
                 header = T["hdr_asof_nolive"].split("{")[0] + desk.long_date(last, lang)
-                self.assertTrue(at.caption[0].value.startswith(header))
+                self.assertTrue(header_text(at).startswith(header))
                 help_ = [m.help for m in at.metric if m.label == T["tile_days"]][0]
                 self.assertEqual(help_, T["tile_days_help"].format(last=date_short(last, lang)))
 
@@ -163,7 +173,8 @@ class TestHeaderFollowsTheTable(unittest.TestCase):
                 self.assertEqual(len(at.exception), 0, at.exception)
                 T = STRINGS[lang]
                 d = lambda x: desk.long_date(x, lang)  # noqa: E731
-                header = at.caption[0].value
+                header = header_text(at).split(" · " + T["hdr_next"].split("{")[0])[0]
+                header = header.split(" · " + T["hdr_next_late"].split("{")[0])[0]
                 expected = T["hdr_asof"].format(
                     rates=d(rates), rrp=d("2026-11-10"), tga=d("2026-11-06"),
                     target=d("2026-11-12"), run=desk.run_time_et(log["run_time_utc"].iloc[-1], lang))

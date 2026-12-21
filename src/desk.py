@@ -274,23 +274,34 @@ def level_benchmarks(frame: pd.DataFrame) -> pd.DataFrame:
 
     AR(1) is put on the level scale the same way the model is: the target's
     top of range plus the 60-day median plus its deviation forecast."""
-    s = frame.dropna(subset=["realised_sofr_pct", "implied_sofr_pct", "naive_sofr"]).copy()
+    s = frame.copy()
+    # Naive: published SOFR on the as-of date, from the daily table, else as
+    # logged at issuance (runs from 17 Dec 2026 store it).
+    if "naive_sofr_pct" in s:
+        s["naive_sofr"] = s.get("naive_sofr", pd.Series(float("nan"), index=s.index)) \
+            .fillna(s["naive_sofr_pct"])
+    s = s.dropna(subset=["realised_sofr_pct", "implied_sofr_pct"])
+    has_naive = "naive_sofr" in s and s["naive_sofr"].notna().any()
+    if has_naive:
+        s = s.dropna(subset=["naive_sofr"])
     if not len(s):
         return pd.DataFrame()
-    fc = {"model": s["implied_sofr_pct"], "naive": s["naive_sofr"]}
+    fc = {"model": s["implied_sofr_pct"]}
     if "ar1_bp" in s and s["ar1_bp"].notna().all():
         fc["ar1"] = s["implied_sofr_pct"] + (s["ar1_bp"] - s["forecast_bp"]) / 100
+    if has_naive:
+        fc["naive"] = s["naive_sofr"]
     err = pd.DataFrame({k: (s["realised_sofr_pct"] - v) * 100 for k, v in fc.items()})
     a = err.abs().round(6)
     best = a.eq(a.min(axis=1), axis=0)
     share = best.div(best.sum(axis=1), axis=0).sum() / len(a)
-    mae_naive = a["naive"].mean()
+    mae_naive = a["naive"].mean() if "naive" in a else float("nan")
     rows = []
     for k in err:
         rows.append({"model": k, "n": len(a), "mae_bp": a[k].mean(), "bias_bp": err[k].mean(),
                      "worst_bp": a[k].max(), "closest_share": share[k],
-                     "gain_vs_naive": (1 - a[k].mean() / mae_naive) if k != "naive" and mae_naive
-                     else float("nan")})
+                     "gain_vs_naive": (1 - a[k].mean() / mae_naive)
+                     if k != "naive" and mae_naive == mae_naive and mae_naive else float("nan")})
     order = {"model": 0, "ar1": 1, "naive": 2}
     return pd.DataFrame(rows).sort_values("model", key=lambda c: c.map(order)).reset_index(drop=True)
 

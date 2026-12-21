@@ -246,3 +246,5 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 .st-key-ans_stale [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
   font-size: 1.7rem !important; font-weight: 400 !important; color: var(--ink) !important;
 }
+.st-key-how_panel, .st-key-limits_panel, .st-key-bm_panel { background: var(--surface); border-radius: 10px; }
+.st-key-limits_panel { background: var(--tint); }

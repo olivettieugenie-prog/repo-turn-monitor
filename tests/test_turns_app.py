@@ -89,9 +89,9 @@ class TurnsAppTest(unittest.TestCase):
                     T = STRINGS[lang]
                     at = self.run_app(lang, theme)
                     heads = [h.value for h in at.subheader]
-                    # Forecast holds the chart and the calculator; the turns table
-                    # opens Research since the declutter pass.
-                    self.assertEqual(heads[:2], [T["fwd_title"], T["calc_title"]])
+                    # Forecast opens on the race chart, the forward calendar
+                    # folded under it; the turns table sits in How it works.
+                    self.assertEqual(heads[:2], [T["race_title"], T["fwd_title"]])
                     self.assertIn(T["turns_title"], heads)
                     tab = self.turns_table(at, T)
                     self.assertEqual(list(tab[T["tt_col_date"]]),
@@ -111,9 +111,8 @@ class TurnsAppTest(unittest.TestCase):
                     self.assertEqual(ye[T["tt_col_cov"]], T["turns_ye_cell"])
                     self.assertEqual(ye[T["tt_col_n"]], "8")
                     txt = self.texts(at)
-                    import html as _h
-                    self.assertIn(_h.escape(T["outside_tested"]),
-                                  " ".join(h.proto.body for h in at.html))
+                    # The next turn's answer card says it is outside the tested horizon.
+                    self.assertIn(T["outside_tested"], [str(m.value) for m in at.metric])
                     # The default window (to 7 Dec) holds that untested month-end.
                     self.assertTrue(any(w.value.startswith(T["calc_untested"].split("{")[0])
                                         for w in at.warning))

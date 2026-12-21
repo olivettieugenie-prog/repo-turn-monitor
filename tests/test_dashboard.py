@@ -58,7 +58,7 @@ class TestStrip(unittest.TestCase):
     def test_change_that_rounds_to_zero_is_flat(self):
         f = db.format_tile({"key": "rrp", "kind": "bn", "value": 0.1, "change": 0.02, "dec": 1,
                             "date": pd.Timestamp("2026-11-06")}, "en")
-        self.assertEqual((f["change"], f["dir"]), ("±0\u00a0bn", "flat"))
+        self.assertEqual((f["change"], f["dir"]), ("±0\u00a0$bn vs prior day", "flat"))
 
     def test_direction(self):
         self.assertEqual([db.direction(x) for x in (2.0, -0.5, 0.0)], ["up", "down", "flat"])
@@ -124,7 +124,7 @@ class TestAppHeader(unittest.TestCase):
                             self.assertEqual(len(at.exception), 0, at.exception)
                             htmls = " ".join(h.proto.body for h in at.html)
                             self.assertEqual(htmls.count('class="strip-tile"'), 8)
-                            self.assertEqual(re.findall(r'href="#([\w-]+)"', htmls), db.SECTIONS)
+                            self.assertEqual(re.findall(r'href="#([\w-]+)"', htmls), [])
                             self.assertEqual([h.proto.anchor for h in at.subheader if h.proto.anchor],
                                              db.ALL_SECTIONS)
                             caps = " ".join(c.value for c in at.caption)

@@ -473,73 +473,6 @@ def level_label(v) -> str:
     return T[f"conf_{v}"] if v in LEVELS else "—"
 
 
-def hero_column() -> None:
-    """The answer first, stacked in a narrow column beside the forward
-    calendar: the next print, the live record with its error against naive,
-    and the next turn. No confidence label here: src/confidence.py finds it
-    adds nothing on turn days since 2024, and turns are what this page is for."""
-    with st.container(border=True, key="hero_print"):
-        if LIVE_ROW is not None:
-            r = LIVE_ROW
-            st.metric(T["hero_print_label"].format(date=desk.long_date(r["target_date"], LANG)),
-                      f"{n(r['implied_sofr_pct'], 2)}\u00a0%")
-            st.caption(T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
-                                                  lo=n(r["implied_sofr_lo_pct"], 2),
-                                                  hi=n(r["implied_sofr_hi_pct"], 2)))
-            # SOFR for the target is out at 8:00 a.m. ET the next business day:
-            # after that this card shows a forecast of a rate already published.
-            if not os.environ.get("REPO_TODAY") and \
-                    pd.Timestamp.now(tz="UTC") >= desk.print_time_utc(r["target_date"]):
-                st.caption(T["hero_print_passed"].format(
-                    when=desk.run_time_et(str(desk.print_time_utc(r["target_date"])), LANG)))
-            if int(r.get("range_unconfirmed", 0) or 0):
-                st.warning(T["hero_unconfirmed"])
-            # The live record is Track record's question: one line and a link.
-            s = LIVE.dropna(subset=["realised_bp"]) if LIVE is not None else None
-            if s is not None and len(s):
-                # The SOFR range this card shows, scored against published SOFR.
-                lh = s.apply(desk.level_hit, axis=1)
-                line = T["hero_rec_line"].format(
-                    k=int(lh.sum()), n=int(lh.notna().sum()),
-                    start=desk.long_date(LIVE["target_date"].min(), LANG))
-                text, _, link = line.rpartition(" · ")
-                if "track" in NAV:   # a link that stays in the tab and keeps the language
-                    st.markdown(text)
-                    st.page_link(NAV["track"], label=link.split("]")[0].lstrip("["))
-                else:
-                    st.markdown(line)
-        else:
-            st.caption(T["desk_none"])
-    turns = roll_cost.upcoming_turns(today(), turns_until(today()))
-    if turns:
-        with st.container(border=True, key="hero_turn"):
-            d0, k0 = turns[0]
-            left = roll_cost.days_until(STATE, d0)
-            label = T["hero_turn_label"].format(kind=T[f"turn_{k0}"],
-                                                date=desk.long_date(d0, LANG), days=left)
-            if k0 == "year-end":
-                prem = roll_cost.year_end_history(daily)["premium_bp"].dropna()
-                last3 = prem.iloc[-3:]
-                sep = "; " if LANG == "fr" else ", "
-                st.metric(label, T["hero_ye_value"])
-                st.caption(T["hero_ye_cap"].format(
-                    n=len(prem), pmin=n(prem.min(), 0, sign=True), pmax=n(prem.max(), 0, sign=True),
-                    last3=sep.join(n(v, 0, sign=True) for v in last3),
-                    base=n(STATE.base_bp, 0, sign=True),
-                    lo3=n(STATE.base_bp + last3.min(), 0, sign=True),
-                    hi3=n(STATE.base_bp + last3.max(), 0, sign=True)))
-            elif not roll_cost.tested(left):
-                st.metric(label, T["outside_tested"])
-                st.caption(T["outside_tested_cap"].format(max=roll_cost.MAX_TESTED_DAYS))
-            else:
-                q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
-                sc = TSCORE.loc[(k0, q["horizon"])]
-                st.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)}\u00a0%")
-                st.caption(T["hero_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0),
-                                                     kinds=T[f"turns_{k0}"],
-                                                     q50=n(q["q50"], 1, sign=True)))
-
-
 def run_status() -> None:
     """Run status for this job: did the rates
     and balances arrive, is a forecast out for a print still to come, and was
@@ -731,51 +664,6 @@ def track_panel() -> None:
             show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"], T["miss_err"]],
                        shade=[T["miss_err"]], height=280)
             st.caption(T["trk_cap"])
-
-
-def level_chart(s: pd.DataFrame) -> None:
-    """The SOFR the Forecast page showed for each day against the SOFR that
-    printed, with the 80% range as a flat band and naive (the last published
-    SOFR) dashed: the reference site's "forecast and market over the period"
-    chart, on the headline scale."""
-    d = s.dropna(subset=["realised_sofr_pct", "implied_sofr_pct"]).copy()
-    if len(d) < 2:
-        return
-    d["date_s"] = date_col(d["target_date"])
-    for c in ("implied_sofr_pct", "implied_sofr_lo_pct", "implied_sofr_hi_pct",
-              "realised_sofr_pct", "naive_sofr"):
-        d[c + "_s"] = fmt_col(d[c], 3)
-    d["err_s"] = fmt_col(100 * (d["realised_sofr_pct"] - d["implied_sofr_pct"]), 1, sign=True)
-    x = alt.X("target_date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0,
-                                                         tickCount="day", labelOverlap="greedy"))
-    yscale = alt.Scale(zero=False, nice=True)
-    tt = [alt.Tooltip("date_s:N", title=T["tt_date"]),
-          alt.Tooltip("realised_sofr_pct_s:N", title=T["lc_print"]),
-          alt.Tooltip("implied_sofr_pct_s:N", title=T["lc_model"]),
-          alt.Tooltip("implied_sofr_lo_pct_s:N", title=T["lc_lo"]),
-          alt.Tooltip("implied_sofr_hi_pct_s:N", title=T["lc_hi"]),
-          alt.Tooltip("naive_sofr_s:N", title=T["lb_naive"]),
-          alt.Tooltip("err_s:N", title=T["lc_err"])]
-    band = (alt.Chart(d).mark_area(color=BAND, opacity=0.9)
-            .encode(x=x, y=alt.Y("implied_sofr_lo_pct:Q", scale=yscale, title=T["lc_y"]),
-                    y2="implied_sofr_hi_pct:Q"))
-    naive = (alt.Chart(d.dropna(subset=["naive_sofr"]))
-             .mark_line(color=MUTED, strokeWidth=1.2, strokeDash=[4, 3], interpolate="linear")
-             .encode(x=x, y=alt.Y("naive_sofr:Q", scale=yscale)))
-    model = (alt.Chart(d).mark_line(color=BLUE, strokeWidth=2, point=alt.OverlayMarkDef(size=28))
-             .encode(x=x, y=alt.Y("implied_sofr_pct:Q", scale=yscale), tooltip=tt))
-    printed = (alt.Chart(d).mark_line(color=INK, strokeWidth=2, point=alt.OverlayMarkDef(size=28))
-               .encode(x=x, y=alt.Y("realised_sofr_pct:Q", scale=yscale), tooltip=tt))
-    hover = alt.selection_point(on="pointerover", nearest=True, fields=["target_date"], empty=False,
-                                clear="pointerout")
-    rule = (alt.Chart(d).mark_rule(color=MUTED, strokeWidth=1)
-            .encode(x=x, opacity=alt.condition(hover, alt.value(0.6), alt.value(0)), tooltip=tt)
-            .add_params(hover))
-    st.html(dashboard.legend_html([(T["lc_print"], INK, "line"), (T["lc_model"], BLUE, "line"),
-                                   (T["lc_band"], BAND, "band"), (T["lb_naive"], MUTED, "dash")],
-                                  T["lc_title"]))
-    st.altair_chart(style((band + naive + rule + model + printed).properties(height=260)),
-                    width="stretch")
 
 
 def evolution_panel() -> None:
@@ -1284,9 +1172,6 @@ def race_panel() -> None:
                                                        labelOverlap="greedy", tickCount="day"))
         ysc = alt.Scale(zero=False, nice=True)
         y = alt.Y("v:Q", title=T["lc_y"], scale=ysc)
-        dom = [names[k] for k in MODELS] + [T["lc_print"]]
-        rng = [MODELS[k] for k in MODELS] + [INK]
-        col = alt.Color("name:N", scale=alt.Scale(domain=dom, range=rng), legend=None)
         tt = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("name:N", title=T["race_series"]),
               alt.Tooltip("v_s:N", title=T["lc_y"])]
         layers = []
@@ -1427,8 +1312,22 @@ def benchmark_panel() -> None:
 
 
 def research_page() -> None:
-    st.html(dashboard.navbar(LANG))
+    """How it works: the method in a few plain sentences, the one table that
+    says whether the turn model is worth using, what the app cannot do, and
+    the full research folded underneath. The reference site has no research
+    page; its method is a short block of text."""
+    with st.container(border=True, key="how_panel"):
+        st.subheader(T["how_title"], anchor="how")
+        st.markdown(T["how_body"])
     benchmark_panel()
+    with st.container(border=True, key="limits_panel"):
+        st.subheader(T["lim_title"], anchor="limits")
+        st.markdown(T["lim_body"])
+    with st.expander(T["full_research"]):
+        research_full()
+
+
+def research_full() -> None:
     turns_panel()
     st.divider()
     # ------------------------------------------------------- calendar: turn map
@@ -1915,7 +1814,8 @@ def research_page() -> None:
         st.markdown(f"**{T['tv_me']}**")
         show_table("dl_value_me", value_table("month-end"), TV[TV["type"] == "month-end"])
     st.caption(T["s5_read"].format(
-        n=int(mod["n"].sum()), m_miss=int((mod["n"] - mod["hits"]).sum()),
+        n=int(mod["n"].sum()), k=int(mod["n"].max()), h=len(mod),
+        m_miss=int((mod["n"] - mod["hits"]).sum()),
         v_miss=int((nv["n"] - nv["hits"]).sum()),
         m_worst=n(mod["worst_overshoot_bp"].max(), 1), v_worst=n(nv["worst_overshoot_bp"].max(), 1),
         m_cush=n((mod["mean_cushion_bp"] * mod["n"]).sum() / mod["n"].sum(), 1),
@@ -1977,7 +1877,7 @@ def research_page() -> None:
         st.markdown(T["sources"])
 
 PAGES = {"forecast": (forecast_page, "tab_forecast", ":material/show_chart:"),
-         "research": (research_page, "tab_research", ":material/science:")}
+         "research": (research_page, "tab_how", ":material/science:")}
 # REPO_PAGE picks the page a session opens on (default: forecast). The value
 # "all" renders every page in one run, for the tests that check the whole app
 # at once; AppTest cannot switch between function pages.

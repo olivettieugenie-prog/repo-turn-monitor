@@ -2054,6 +2054,68 @@ EN.update({"ans_turn_label2": "Next turn · {kind} · {date}"})
 FR.update({"ans_turn_label2": "Prochaine échéance · {kind} · {date}"})
 EN.update({"calc_ye_be2": "With the year-end's {d} days included, the quote breaks even if SOFR prints at {lvl}% over the year-end."})
 FR.update({"calc_ye_be2": "En incluant les {d} jours de fin d'année, la cotation est à l'équilibre si le SOFR est publié à {lvl} % sur la fin d'année."})
+EN.update({
+    "s5_read": (
+        "Over {k} quarter-ends, each forecast at {h} horizons ({n} forecasts, not independent), "
+        "the model's line failed {m_miss} times (worst {m_worst} bp); the naive line failed "
+        "{v_miss} times (worst {v_worst} bp). The price of that safety is the cushion: "
+        "{m_cush} bp on average against {v_cush} bp."
+    ),
+})
+FR.update({
+    "s5_read": (
+        "Sur {k} fins de trimestre, chacune prévue à {h} horizons ({n} prévisions, non "
+        "indépendantes), la ligne du modèle a été dépassée {m_miss} fois (pire écart "
+        "{m_worst} pb) ; la ligne naïve {v_miss} fois (pire écart {v_worst} pb). Le prix de "
+        "cette sécurité est le coussin : {m_cush} pb en moyenne contre {v_cush} pb."
+    ),
+})
+EN.update({
+    "tab_how": "How it works",
+    "how_title": "How it works",
+    "how_body": (
+        "Every morning a GitHub job downloads public data (SOFR, the Fed's rates, ON RRP and "
+        "the Treasury's cash balance) and runs three forecasts of the next SOFR print: "
+        "yesterday's value carried forward (naive), a one-lag autoregression (AR(1)) and our "
+        "two-stage LASSO. For month-ends and quarter-ends, a separate quantile model gives a "
+        "90% line: the SOFR level a borrower should rarely see exceeded.\n\n"
+        "Every model is trained only on data before the day it forecasts (walk-forward), and "
+        "every live forecast is logged and scored against the print on the Performance tab."
+    ),
+    "lim_title": "What this app cannot do",
+    "lim_body": (
+        "It forecasts SOFR, a benchmark, not the rate a given desk pays: collateral and "
+        "counterparty move that. It has no term repo quotes, so it cannot show money saved. "
+        "The forecast is a same-day nowcast that GitHub often runs hours late, so it is not "
+        "yet available before a 10:00 a.m. funding decision. Year-ends have no model, only "
+        "history. Live results cover a few weeks and one month-end."
+    ),
+    "full_research": "Full research: charts, tables and method notes",
+})
+FR.update({
+    "tab_how": "Fonctionnement",
+    "how_title": "Fonctionnement",
+    "how_body": (
+        "Chaque matin, une tâche GitHub télécharge des données publiques (SOFR, taux de la Fed, "
+        "ON RRP et solde du Trésor) et calcule trois prévisions du prochain SOFR : la valeur de "
+        "la veille reportée (naïf), une autorégression à un retard (AR(1)) et notre LASSO en "
+        "deux étapes. Pour les fins de mois et de trimestre, un modèle de quantiles donne une "
+        "ligne à 90 % : le niveau de SOFR qu'un emprunteur devrait rarement voir dépassé.\n\n"
+        "Chaque modèle n'apprend que sur les données antérieures au jour prévu (walk-forward), "
+        "et chaque prévision en direct est enregistrée et notée face au SOFR publié dans "
+        "l'onglet Performance."
+    ),
+    "lim_title": "Ce que l'application ne fait pas",
+    "lim_body": (
+        "Elle prévoit le SOFR, un indice, pas le taux payé par un desk donné : le collatéral et "
+        "la contrepartie le font varier. Elle n'a pas de cotations de pension à terme, donc "
+        "elle ne peut pas montrer d'économies. La prévision est un nowcast du jour que GitHub "
+        "lance souvent avec des heures de retard : elle n'est pas encore disponible avant une "
+        "décision de financement à 10 h. Les fins d'année n'ont pas de modèle, seulement "
+        "l'historique. Le suivi en direct couvre quelques semaines et une fin de mois."
+    ),
+    "full_research": "Analyse complète : graphiques, tableaux et notes de méthode",
+})
 
 STRINGS: dict[str, dict[str, object]] = {
     "en": EN,
