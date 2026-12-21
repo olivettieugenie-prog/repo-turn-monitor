@@ -251,7 +251,10 @@ class PagesTest(unittest.TestCase):
                     at = AppTest.from_file(str(ROOT / "app.py"), default_timeout=180)
                     at.run()
                     self.assertEqual(len(at.exception), 0, at.exception)
-                    anchors = [h.proto.anchor for h in at.subheader if h.proto.anchor]
+                    # "best" (which model did best) shows only when a live log
+                    # with scored days loads, so it is not part of the fixed list.
+                    anchors = [h.proto.anchor for h in at.subheader
+                               if h.proto.anchor and h.proto.anchor != "best"]
                     self.assertEqual(anchors, sections)
         finally:
             os.environ["REPO_PAGE"] = saved if saved is not None else "all"
