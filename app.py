@@ -232,6 +232,8 @@ with head, st.container(key="page_head"):
     st.caption(T["hdr_asof"].format(run=desk.run_time_et(LIVE_ROW["run_time_utc"], LANG),
                                     target=desk.long_date(LIVE_ROW["target_date"], LANG), **asof)
                if LIVE_ROW is not None else T["hdr_asof_nolive"].format(**asof))
+    if LIVE_ROW is not None:
+        st.caption(desk.next_update_line(LIVE_ROW["run_time_utc"], LANG))
 
 # ---------------------------------------------------------------- desk row
 STATE = roll_cost.build_state(daily, LIVE_ROW, oos)
@@ -503,10 +505,20 @@ def run_status() -> None:
     and balances arrive, is a forecast out for a print still to come, and was
     the last call scored. Folded by default; the label carries the count."""
     rates = pd.Timestamp(daily["date"].max())
-    fresh = lambda d: (today() - pd.Timestamp(d)).days <= 4  # noqa: E731  a weekend plus a holiday
-    steps = [{"label": T["status_rates"], "ok": fresh(rates),
+    if LIVE_ROW is not None:
+        # Judge the last run on what was published when it ran. Each source
+        # lags differently (the TGA by two settlement days), so a fixed
+        # calendar-day limit flagged normal weekends as failures.
+        run = LIVE_ROW["run_time_utc"]
+        rates_ok = desk.run_got_inputs("rates", rates, run)
+        bal_ok = (desk.run_got_inputs("rrp", TILE_DATE["rrp"], run)
+                  and desk.run_got_inputs("tga", TILE_DATE["tga"], run))
+    else:
+        fresh = lambda d: (today() - pd.Timestamp(d)).days <= 4  # noqa: E731  a weekend plus a holiday
+        rates_ok, bal_ok = fresh(rates), fresh(min(TILE_DATE["rrp"], TILE_DATE["tga"]))
+    steps = [{"label": T["status_rates"], "ok": rates_ok,
               "detail": T["status_rates_d"].format(date=desk.long_date(rates, LANG))},
-             {"label": T["status_bal"], "ok": fresh(min(TILE_DATE["rrp"], TILE_DATE["tga"])),
+             {"label": T["status_bal"], "ok": bal_ok,
               "detail": T["status_bal_d"].format(rrp=desk.long_date(TILE_DATE["rrp"], LANG),
                                                  tga=desk.long_date(TILE_DATE["tga"], LANG))}]
     if LIVE_ROW is not None:

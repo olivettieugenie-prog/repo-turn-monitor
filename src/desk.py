@@ -13,7 +13,7 @@ import numpy as np
 import pandas as pd
 
 from i18n import STRINGS, num
-from market_calendar import next_business_day, previous_business_day
+from market_calendar import is_business_day, next_business_day, previous_business_day
 
 ET = ZoneInfo("America/New_York")
 FLAG_KEYS = ["month_end", "quarter_end", "year_end", "mid_settle", "month_start", "rate_change"]
@@ -60,6 +60,63 @@ def print_time_utc(target) -> pd.Timestamp:
 def issued_before_print(run_utc, target) -> bool:
     """True when the forecast was written before its outcome existed."""
     return pd.Timestamp(run_utc) < print_time_utc(target)
+
+
+# The daily job's first cron slot (.github/workflows/daily.yml), in UTC. It
+# runs Monday to Friday; on a settlement holiday no new SOFR exists, so the
+# next run that brings new data is the next business day's.
+RUN_SLOT_UTC = (14, 37)
+
+
+def next_run_utc(last_run_utc) -> pd.Timestamp:
+    """The first scheduled slot on a business day after the last run."""
+    last = pd.Timestamp(last_run_utc).tz_convert("UTC")
+    hour, minute = RUN_SLOT_UTC
+    day = last.normalize().tz_localize(None)
+    while True:
+        slot = pd.Timestamp(day.year, day.month, day.day, hour, minute, tz="UTC")
+        if slot > last and is_business_day(day):
+            return slot
+        day += pd.Timedelta(days=1)
+
+
+def next_update_line(last_run_utc, lang: str, now_utc=None) -> str:
+    """When the header's dates should next move, or that the run is late."""
+    t = STRINGS[lang]
+    now = pd.Timestamp(now_utc) if now_utc is not None else pd.Timestamp.now(tz="UTC")
+    slot = next_run_utc(last_run_utc)
+    key = "hdr_next_late" if now > slot else "hdr_next"
+    return t[key].format(when=run_time_et(slot, lang))
+
+
+# When each input for day D is surely out, in New York time: (settlement days
+# after D, hour, minute). Each is the source's usual release plus a margin:
+# SOFR and EFFR at about 8:00 and 9:00 a.m. on D+1, ON RRP results after the
+# 1:15 p.m. close on D, the Daily Treasury Statement at 4:00 p.m. on D+1.
+SURELY_OUT_ET = {"rates": (1, 10, 0), "rrp": (0, 14, 30), "tga": (1, 17, 0)}
+
+
+def latest_published(kind: str, at_utc) -> pd.Timestamp:
+    """The latest day whose `kind` input was surely published by `at_utc`."""
+    lag, hour, minute = SURELY_OUT_ET[kind]
+    at = pd.Timestamp(at_utc).tz_convert(ET)
+    d = pd.Timestamp(at.date())
+    if not is_business_day(d):
+        d = previous_business_day(d)
+    while True:
+        out = d
+        for _ in range(lag):
+            out = next_business_day(out)
+        if pd.Timestamp(out.year, out.month, out.day, hour, minute, tz=ET) <= at:
+            return d
+        d = previous_business_day(d)
+
+
+def run_got_inputs(kind: str, got, run_utc) -> bool:
+    """True when a run received every day of `kind` that was out when it ran.
+    Judges the run itself: a date that is old only because the next run has
+    not started yet is not a failure (the header says when that run is due)."""
+    return pd.Timestamp(got) >= latest_published(kind, run_utc)
 
 
 def wilson(k: int, n: int, z: float = 1.96) -> tuple[float, float]:

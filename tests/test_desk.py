@@ -267,3 +267,62 @@ class TestDayTypes(unittest.TestCase):
         turn = t.set_index("type").loc["turn"]
         g = oos[oos["date"].map(daily.set_index("date")["month_end"]) == 1]
         self.assertAlmostEqual(turn["mae_model"], (g["y"] - g["two_stage"]).abs().mean())
+
+
+class NextUpdateTest(unittest.TestCase):
+    """The header line that says when the daily job should next run."""
+
+    def test_friday_run_points_to_monday_slot(self):
+        # Last run Fri 18 Dec 2026 20:08 UTC: next slot is Mon 21 Dec 14:37 UTC.
+        self.assertEqual(desk.next_run_utc("2026-12-18T20:08:00Z"),
+                         pd.Timestamp("2026-12-21T14:37:00Z"))
+
+    def test_run_before_slot_points_to_same_day(self):
+        self.assertEqual(desk.next_run_utc("2026-12-17T09:00:00Z"),
+                         pd.Timestamp("2026-12-17T14:37:00Z"))
+
+    def test_holiday_is_skipped(self):
+        # Christmas, Fri 25 Dec 2026, is a settlement holiday: no new SOFR.
+        self.assertEqual(desk.next_run_utc("2026-12-24T19:00:00Z"),
+                         pd.Timestamp("2026-12-28T14:37:00Z"))
+
+    def test_line_says_scheduled_then_late(self):
+        last = "2026-12-18T20:08:00Z"
+        for lang in ("en", "fr"):
+            T = STRINGS[lang]
+            when = desk.run_time_et("2026-12-21T14:37:00Z", lang)
+            self.assertEqual(desk.next_update_line(last, lang, "2026-12-21T13:00:00Z"),
+                             T["hdr_next"].format(when=when))
+            self.assertEqual(desk.next_update_line(last, lang, "2026-12-21T16:00:00Z"),
+                             T["hdr_next_late"].format(when=when))
+        self.assertIn("Mon 21 Dec 2026 09:37",
+                      desk.next_update_line(last, "en", "2026-12-21T13:00:00Z"))
+
+
+class RunInputsTest(unittest.TestCase):
+    """The run-status check judges a run on what was out when it ran."""
+
+    RUN = "2026-12-18T20:07:21Z"  # Fri 18 Dec 2026, 15:07 New York time
+
+    def test_friday_afternoon_run_is_complete(self):
+        # Thursday's SOFR, Friday's ON RRP, Wednesday's TGA: all that was out.
+        self.assertTrue(desk.run_got_inputs("rates", "2026-12-17", self.RUN))
+        self.assertTrue(desk.run_got_inputs("rrp", "2026-12-18", self.RUN))
+        self.assertTrue(desk.run_got_inputs("tga", "2026-12-16", self.RUN))
+
+    def test_missing_day_fails(self):
+        self.assertFalse(desk.run_got_inputs("rates", "2026-12-16", self.RUN))
+        self.assertFalse(desk.run_got_inputs("rrp", "2026-12-17", self.RUN))
+        self.assertFalse(desk.run_got_inputs("tga", "2026-12-15", self.RUN))
+
+    def test_tga_after_release(self):
+        # By 5:00 p.m. ET on Friday, Thursday's statement is out.
+        self.assertEqual(desk.latest_published("tga", "2026-12-18T22:30:00Z"),
+                         pd.Timestamp("2026-12-17"))
+
+    def test_friday_sofr_waits_for_monday(self):
+        # Friday's SOFR is published on Monday, so on Sunday Thursday's is the latest.
+        self.assertEqual(desk.latest_published("rates", "2026-12-20T12:00:00Z"),
+                         pd.Timestamp("2026-12-17"))
+        self.assertEqual(desk.latest_published("rates", "2026-12-21T16:00:00Z"),
+                         pd.Timestamp("2026-12-18"))

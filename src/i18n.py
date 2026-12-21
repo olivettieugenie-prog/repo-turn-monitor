@@ -258,6 +258,10 @@ EN: dict[str, object] = {
     "hdr_asof": ("Rates to {rates} · ON RRP to {rrp} · TGA to {tga} · forecast for {target}, "
                  "run {run} (New York time)"),
     "hdr_asof_nolive": "Rates to {rates} · ON RRP to {rrp} · TGA to {tga} · no live forecast yet",
+    "hdr_next": ("Next update: run scheduled {when} (New York time). GitHub often "
+                 "starts it hours late."),
+    "hdr_next_late": ("Next update: run was due {when} (New York time). GitHub has not "
+                      "started it yet."),
     "hdr_delay": (
         "Data delay: SOFR and EFFR publish the next business day at about 8:00 "
         "and 9:00 ET, the TGA a day later. The job is scheduled at 14:37 UTC "
@@ -906,6 +910,10 @@ FR: dict[str, object] = {
                  "calculée le {run} (heure de New York)"),
     "hdr_asof_nolive": ("Taux au {rates} · ON RRP au {rrp} · TGA au {tga} · pas encore de "
                         "prévision en conditions réelles"),
+    "hdr_next": ("Prochaine mise à jour : calcul programmé le {when} (heure de New York). "
+                 "GitHub le lance souvent avec des heures de retard."),
+    "hdr_next_late": ("Prochaine mise à jour : calcul prévu le {when} (heure de New York). "
+                      "GitHub ne l'a pas encore lancé."),
     "hdr_delay": (
         "Délai des données : SOFR et EFFR sont publiés le jour ouvré suivant "
         "vers 8 h et 9 h (heure de New York), le TGA un jour plus tard. La "
