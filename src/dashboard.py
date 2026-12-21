@@ -246,7 +246,8 @@ def best_rows_html(rows: list[dict], heads: list[str], chip: str) -> str:
     th = "".join(f"<th>{html.escape(h)}</th>" for h in heads)
     body = []
     for r in rows:
-        badge = f' <span class="best-chip">{html.escape(chip)}</span>' if r["best"] else ""
+        badge = (f'<span class="best-star" aria-hidden="true">★</span>'
+                 f'<span class="best-note">({html.escape(chip)})</span>') if r["best"] else ""
         gcls = "up" if str(r["gain"]).startswith("+") else ""
         body.append(
             f'<tr class="{"best" if r["best"] else ""}">'

@@ -18,13 +18,14 @@
 .stApp, .stApp table, [data-testid="stMetricValue"], [data-testid="stDataFrame"] {
   font-variant-numeric: tabular-nums;
 }
-[data-testid="stCaptionContainer"] { font-size: 12.5px; line-height: 1.4; }
-[data-testid="stMarkdownContainer"] p { font-size: 14px; line-height: 1.45; margin-bottom: 0.35rem; }
+[data-testid="stCaptionContainer"] { font-size: 12.5px; line-height: 1.5; }
+[data-testid="stMarkdownContainer"] p { font-size: 14px; line-height: 1.5; margin-bottom: 0.35rem; }
+[data-testid="stMarkdownContainer"] p:last-child { margin-bottom: 0; }
 
 /* Headings: a compact header title and small section heads. */
 h1 { font-size: 1.45rem !important; padding: 0.3rem 0 0.35rem !important; line-height: 1.3 !important; margin: 0 !important; }
 h2 { font-size: 1.15rem !important; padding: 0.2rem 0 !important; }
-h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
+h3 { font-size: 1.02rem !important; padding: 0.15rem 0 0.5rem !important; margin: 0 !important; line-height: 1.35 !important; }
 /* Section targets land below Streamlit's top bar and the sticky links. */
 .stApp [id] { scroll-margin-top: 7rem; }
 
@@ -179,7 +180,6 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 .st-key-trk_kpis [data-testid="stColumn"] {
   background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 0.5rem 0.75rem;
 }
-.st-key-fwd_panel h3 { margin-bottom: 0.35rem !important; }
 
 /* ---------------------------------------------------------------------
    Third pass after the reference site (21 Dec 2026). Same palette.
@@ -187,7 +187,7 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 
 /* Header status: one line with a dot, filled when the next run is on time,
    hollow once it is overdue. */
-.hdr-status { margin: 0.15rem 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.hdr-status { margin: 0.15rem 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .hdr-status .dot {
   display: inline-block; width: 7px; height: 7px; border-radius: 50%;
   margin-right: 0.45rem; vertical-align: 0.08rem; background: var(--up);
@@ -203,10 +203,9 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 
 /* Track record: the error column shaded by size, as on the reference site's
    tables, and the comparison table's best row. */
-.st-key-hz_panel h3 { margin-bottom: 0.4rem !important; }
 
 /* Purpose line under the title: what the app is for, in one sentence. */
-.purpose { margin: 0.2rem 0 0.1rem; font-size: 15px; line-height: 1.45; color: var(--ink); max-width: 62rem; }
+.purpose { margin: 0.2rem 0 0.1rem; font-size: 15px; line-height: 1.5; color: var(--ink); max-width: 62rem; }
 
 /* Answer cards: the next print on a light tint of the accent, as the
    reference site's forecast card; the next turn on the surface. */
@@ -240,7 +239,6 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 .best-chip { margin-left: 0.4rem; padding: 0.05rem 0.4rem; border-radius: 4px; font-size: 10.5px; font-weight: 700;
   letter-spacing: 0.03em; text-transform: uppercase; color: var(--surface); background: var(--teal); }
 .mlast { margin: 0.4rem 0 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
-.st-key-race_panel h3 { margin-bottom: 0.4rem !important; }
 .st-key-race_panel [data-testid="stButtonGroup"] { margin-top: 0.2rem; }
 .st-key-ans_stale [data-testid="stMetricValue"],
 .st-key-ans_stale [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
@@ -248,3 +246,50 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 }
 .st-key-how_panel, .st-key-limits_panel, .st-key-bm_panel { background: var(--surface); border-radius: 10px; }
 .st-key-limits_panel { background: var(--tint); }
+
+/* ---------------------------------------------------------------------
+   Spacing and alignment pass (21 Dec 2026): one line height (1.5) for all
+   running text, one gap under every section title, the same inner padding
+   for every card, and nav icons centred on their labels.
+   --------------------------------------------------------------------- */
+/* Top navigation: the label paragraph had the body text's bottom margin,
+   which pushed it below its icon. */
+[data-testid="stTopNavLink"] [data-testid="stMarkdownContainer"] { display: flex; align-items: center; height: 100%; }
+[data-testid="stTopNavLink"] [data-testid="stMarkdownContainer"] p { margin: 0; line-height: 16px; }
+[data-testid="stTopNavLink"] { align-items: center; }
+[data-testid="stTopNavLink"] [data-testid="stIconMaterial"] { display: block; }
+
+/* Widget labels directly under a section title read as a subtitle: give
+   them the caption's size and colour. */
+[data-testid="stWidgetLabel"] p { font-size: 12.5px; color: var(--muted); line-height: 1.5; margin: 0; }
+
+/* Cards outside Streamlit's bordered containers use the same padding and
+   radius as the panels, so their text lines up with the panel text above. */
+.turn-card, .strip-tile { padding: 0.75rem 1rem; border-radius: 10px; }
+.turn-card .t-label, .turn-card .t-line, .turn-card .t-foot,
+.strip-tile .t-label, .strip-tile .t-foot { line-height: 1.5; }
+.turn-card .t-head { line-height: 1.35; }
+
+/* Small text in custom blocks follows the caption rhythm. */
+.mfoot, .later-turns, .mlast, .disclaimer, .legend { line-height: 1.5; }
+.mchips { gap: 0.15rem; }
+.mchip { line-height: 1.5; }
+.sw { vertical-align: -1px; }
+.mchip .sw { align-self: center; vertical-align: 0; }
+.legend .lg { line-height: 1.5; }
+
+/* Which model did best: star and "(best)" after the name. */
+.best-star { margin-left: 0.4rem; color: var(--teal); font-weight: 700; }
+.best-note { margin-left: 0.25rem; color: var(--teal); font-weight: 600; }
+.best-table td:first-child .sw { margin-right: 0.5rem; }
+
+/* Every bordered panel: the same space below the last line as above the
+   title (Streamlit leaves almost none at the bottom). */
+.st-key-ans_print, .st-key-ans_turn, .st-key-best_panel, .st-key-bm_panel,
+.st-key-daytype_panel, .st-key-evo_panel, .st-key-fwd_panel, .st-key-how_panel,
+.st-key-hz_panel, .st-key-limits_panel, .st-key-race_panel, .st-key-track_panel,
+.st-key-turns_panel { padding-bottom: calc(15px + 1rem) !important; }
+/* Box centres already match; a 1 px nudge puts swatches on the centre of
+   lowercase text, which sits below the line box's centre. */
+.sw, .lg-mark { transform: translateY(1px); }
+.lg-diamond { transform: translateY(1px) rotate(45deg); }
