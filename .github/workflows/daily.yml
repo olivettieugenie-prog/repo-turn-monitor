@@ -105,8 +105,8 @@ jobs:
             git -C "$db" add data/live/srf_takeup.csv
           fi
           cd "$db"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config user.name "Eugénie Olivetti"
+          git config user.email "240711795+olivettieugenie-prog@users.noreply.github.com"
           git add data/live/forecast.csv data/live/forward.csv data/live/daily.csv \
                   data/live/forward_archive.csv
           if git diff --cached --quiet; then
