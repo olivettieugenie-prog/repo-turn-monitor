@@ -653,8 +653,11 @@ def track_panel() -> None:
         a2.metric(T["trk_k_mae"], n(lv["mae_bp"], 2))
         a2.caption(T["trk_k_mae_cap2"].format(nv=n(lv["mae_naive_bp"], 2), dm=n(e.mean(), 2),
                                               dn=n(en.mean(), 2)))
-        a4.metric(T["trk_k_time"], f"{tm['before_print']}/{tm['n']}")
-        cap4 = T["trk_k_time_cap2"].format(k=tm["by_cutoff"], n=tm["n"], late=tm["after_day"])
+        # Headline: ready before the desk decides (review, 21 Dec 2026). Issued
+        # before the print is always true for a same-day nowcast, so it moves
+        # to the caption.
+        a4.metric(T["trk_k_ready"], f"{tm['by_cutoff']}/{tm['n']}")
+        cap4 = T["trk_k_ready_cap"].format(k=tm["before_print"], n=tm["n"], late=tm["after_day"])
         if tm["missing"]:
             cap4 += " · " + T["trk_missing"].format(
                 days=", ".join(desk.long_date(x, LANG) for x in tm["missing"]))
@@ -771,6 +774,8 @@ def horizon_panel() -> None:
             T["hz_naive"]: fmt_col(hz["mae_naive_bp"], 2),
             T["hz_gain"]: fmt_col(100 * hz["gain_vs_naive"], 0, sign=True) + "\u00a0%",
             T["hz_cov"]: fmt_col(100 * hz["cover80"], 0) + "\u00a0%",
+            T["hz_sofr"]: fmt_col(hz["mae_sofr_bp"], 2),
+            T["hz_sofr_naive"]: fmt_col(hz["mae_sofr_naive_bp"], 2),
             T["hz_q90"]: [("—" if m == 0 else f"{int(round(b * m))}/{m}")
                           for b, m in zip(hz["below_q90"].fillna(0), hz["n_turn_q90"])],
         })

@@ -270,6 +270,20 @@ def desk_cutoff_utc(target) -> pd.Timestamp:
     return pd.Timestamp(t.year, t.month, t.day, DESK_CUTOFF_HOUR_ET, tz=ET).tz_convert("UTC")
 
 
+def forecast_status(target, now_utc=None) -> str:
+    """Whether a next-print forecast is still usable (review, 21 Dec 2026):
+    "current"      before the 10:00 a.m. ET desk cutoff on its target day
+    "after_cutoff" on the target day, after the cutoff: funding is decided
+    "expired"      the target day is over in New York; show the print instead
+    A page should not headline an expired forecast."""
+    now = pd.Timestamp.now(tz="UTC") if now_utc is None else pd.Timestamp(now_utc)
+    now = now.tz_localize("UTC") if now.tzinfo is None else now
+    t = pd.Timestamp(target)
+    if now.tz_convert(ET).date() > t.date():
+        return "expired"
+    return "current" if now < desk_cutoff_utc(t) else "after_cutoff"
+
+
 def timing(log: pd.DataFrame) -> dict:
     """When the first forecast for each target was issued, against two
     clocks: the print (8:00 a.m. ET the next business day) and a desk cutoff

@@ -91,14 +91,18 @@ class TestHorizons(unittest.TestCase):
         self.assertEqual(rc.days_until(st, "2026-11-30"), 14)
 
     def test_one_day_turn_line_follows_the_last_print(self):
-        # Only the one-day fit uses the last print; further out it is ignored.
+        # The last print moves the line only at horizons whose deployed
+        # specification includes it (chosen walk-forward, turn_quantiles.py).
         lo, hi = state(), state(scarcity={**state().scarcity, "last_spread": 10.0})
-        q1 = [rc.turn_quantiles(self.HCOEFS, "month-end", s.scarcity, s.base_bp, 1)["q90"]
-              for s in (lo, hi)]
-        q10 = [rc.turn_quantiles(self.HCOEFS, "month-end", s.scarcity, s.base_bp, 10)["q90"]
-               for s in (lo, hi)]
-        self.assertGreater(q1[1], q1[0])
-        self.assertEqual(q10[0], q10[1])
+        spec = self.HCOEFS.groupby("horizon")["spec"].first()
+        for h in (1, 5, 10, 15):
+            q = [rc.turn_quantiles(self.HCOEFS, "month-end", s.scarcity, s.base_bp, h)["q90"]
+                 for s in (lo, hi)]
+            if spec[h] == "+ last spread":
+                self.assertNotEqual(q[1], q[0], h)
+            else:
+                self.assertEqual(q[0], q[1], h)
+        self.assertEqual(spec[1], "+ last spread")
 
     def test_state_last_spread_is_the_print_before_the_anchor(self):
         st = rc.build_state(DAILY)

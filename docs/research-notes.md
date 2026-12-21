@@ -58,11 +58,13 @@ The page switches between English and French from the control at the top right; 
 
 `.github/workflows/daily.yml` is scheduled at 14:37 UTC on weekdays, with a backup at 15:47 UTC, off the busy start of the hour (it also runs by hand through workflow_dispatch). It commits the log, the 20-day forward path (`data/live/forward.csv`) and the forward-path archive (`data/live/forward_archive.csv`, below) to the `data` branch, so main's history carries no daily commits. The app reads these files from GitHub, hourly, and falls back to local copies.
 
-GitHub starts scheduled runs late. From 9 November to 10 December 2026 every scheduled run began 1 to 22 hours after its slot, median 7.5 hours, and both slots slipped together. The daily forecast's inputs stop at the as-of date, and SOFR for the target day is only published at about 8:00 a.m. ET the next business day, so every scored forecast so far was issued before its print (24 of 24 on 16 December). That is not the same as useful to a desk: by 16 December none of the 24 first runs was ready by 10:00 a.m. ET on the settlement day, six first ran after the day had ended, and 2 December was never forecast. The Track record page reports all three counts (`desk.timing`). The log's `run_time_utc` is taken before the download and fit; from 17 December `finished_utc` records when the row was written.
+GitHub starts scheduled runs late. From 9 November to 10 December 2026 every scheduled run began 1 to 22 hours after its slot, median 7.5 hours, and both slots slipped together. The daily forecast's inputs stop at the as-of date, and SOFR for the target day is only published at about 8:00 a.m. ET the next business day, so every scored forecast so far was issued before its print (24 of 24 on 16 December). That is not the same as useful to a desk: by 16 December none of the 24 first runs was ready by 10:00 a.m. ET on the settlement day, six first ran after the day had ended, and 2 December was never forecast. On 21 December the counts were 27 of 27 issued before the print, 0 of 27 ready by 10:00 a.m. ET and 7 first run after the day ended. Since the review of 21 December the Track record headline is the 10:00 a.m. count, the one that matters to a desk, with the other two in its caption (`desk.timing`). `desk.forecast_status` marks a next-print forecast as current before that cutoff, after the cutoff on its target day, and expired once the day is over, so a page need not headline a forecast whose day has passed. The log's `run_time_utc` is taken before the download and fit; from 17 December `finished_utc` records when the row was written.
 
 ### Forward-path archive
 
-`forward.csv` is replaced on every run. `src/archive.py append` adds it to `forward_archive.csv`, one row per run and horizon, and stores with each month-end and quarter-end row the calibrated turn quantiles (q50, q90, q95) the app showed that day. `python src/archive.py backfill origin/data` rebuilt the archive from the history of the data branch, where every commit kept its `forward.csv`, `forecast.csv` and `daily.csv`: 39 runs from 10 November 2026, with quantiles from 13 November (the first commits had no `daily.csv`, so those runs keep their path without quantiles rather than borrow a later table). The quantile coefficients last changed on 10 November 2026, before the first of those runs, so the recomputed quantiles are the ones the app showed. The app scores the archive against the prints: how one turn's forecast moved run after run, and the live record by horizon against the naive carry-forward. Rows overlap across horizons, so they are not independent observations.
+`forward.csv` is replaced on every run. `src/archive.py append` adds it to `forward_archive.csv`, one row per run and horizon, and stores with each month-end and quarter-end row the calibrated turn quantiles (q50, q90, q95) the app showed that day. `python src/archive.py backfill origin/data` rebuilt the archive from the history of the data branch, where every commit kept its `forward.csv`, `forecast.csv` and `daily.csv`: 39 runs from 10 November 2026, with quantiles from 13 November (the first commits had no `daily.csv`, so those runs keep their path without quantiles rather than borrow a later table). The quantile coefficients last changed on 10 November 2026, before the first of those runs, so the recomputed quantiles are the ones the app showed. The coefficient file changed again on 11 December 2026, so a backfill rerun after that date would have rebuilt different November quantiles. Since 21 December 2026 the archive is append-only: `merge` keeps the row already archived when a run is written twice, `backfill` only adds runs the archive lacks, and each new row stores the code commit (`model_sha`), a hash of the turn coefficient and median-policy files (`coefs_hash`), the archive time and `q_source` (live or backfill). The November rows predate these columns and carry them empty.
+
+The app scores the archive against the prints: how one turn's forecast moved run after run, and the live record by horizon against the naive carry-forward. Until 21 December 2026 that record compared each forecast with the deviation from the 60-day median recomputed on the target day, while the forward backtest holds the median at the forecast origin. Those are different problems. The live score now uses the median stored with each forecast, as the backtest does, and adds the error in published SOFR against the implied SOFR the row showed. On the archive of 18 December, 80% range coverage by horizon moved from 80.0%, 72.2%, 72.2% and 85.8% to 80.0%, 72.2%, 67.8% and 78.8% (1, 2 to 5, 6 to 10, 11 to 20 days; at 11 to 20 days 89 of 113 instead of 97). Rows overlap across horizons, so they are not independent observations.
 
 What exists when the job runs, on settlement day D at 9:37 a.m. ET (winter) or 10:37 a.m. ET (summer):
 
@@ -95,7 +97,7 @@ The backtest runs this path from every out-of-sample date at 1, 2, 5, 10, 15 and
 | 2 | other | 1526 | 2.56 | 2.58 | +0.021 | 1287 | 73.7% |
 | 5 | other | 1523 | 3.14 | 3.15 | +0.007 | 1282 | 73.2% |
 | 10 | other | 1519 | 3.49 | 3.48 | −0.002 | 1272 | 70.7% |
-| 15 | other | 1514 | 3.69 | 3.69 | −0.001 | 1262 | 71.2% |
+| 15 | other | 1514 | 3.69 | 3.69 | −0.001 | 1262 | 70.6% |
 | 20 | other | 1509 | 3.84 | 3.83 | −0.004 | 1253 | 69.8% |
 | 1 to 20 | turn | 76 to 77 | 4.13 to 6.05 | 4.42 to 6.22 | +0.05 to +0.13 | 63 to 65 | 56% to 63% |
 
@@ -103,7 +105,7 @@ The path's range holds 70% to 90% of outcomes on ordinary days up to 15 settleme
 
 ## Turn quantiles
 
-The desk question is what the next month-end, quarter-end or year-end will cost. `src/turn_quantiles.py` forecasts SOFR minus the top of the target range on turn days at the 50th, 90th and 95th percentiles, with linear quantile regression (scikit-learn `QuantileRegressor`, solver `highs`, no penalty) on a quarter-end flag and past-only scarcity state: lagged ON RRP, lagged TGA and the trailing 60-day median spread. At one day ahead the fit also takes the last print (below). Each turn is forecast walk-forward from a fit on earlier turns only. Year-ends, 8 in the data, get no model.
+The desk question is what the next month-end, quarter-end or year-end will cost. `src/turn_quantiles.py` forecasts SOFR minus the top of the target range on turn days at the 50th, 90th and 95th percentiles, with linear quantile regression (scikit-learn `QuantileRegressor`, solver `highs`, no penalty) on a quarter-end flag and past-only scarcity state: lagged ON RRP, TGA as published when the forecast is issued, and the trailing 60-day median spread. At some horizons the fit also takes the last print, chosen walk-forward (below). Each turn is forecast walk-forward from a fit on earlier turns only. Year-ends, 8 in the data, get no model.
 
 Against the empirical quantiles of earlier turns of the same type, the model wins at every quantile for both turn types (paired pinball-loss tests, p ≤ 0.05; at most 0.001 except the month-end 95th percentile). Against the pooled 80% interval method mapped to the same quantiles it loses on the month-end median (p = 0.015) and is level otherwise. Fitting on the last 500 days only is worse everywhere. Scores in `data/processed/turn_quantile_scores.csv`.
 
@@ -111,29 +113,29 @@ The app forecasts turns weeks ahead, so the model is re-scored with the state ta
 
 | horizon | 90th pct coverage, raw | calibrated | 95th pct coverage, raw | calibrated |
 |---|---|---|---|---|
-| 1 day | 80% | 97.5% | 90% | 100% |
-| 5 days | 80% | 95% | 87.5% | 97.5% |
-| 10 days | 77.5% | 95% | 85% | 97.5% |
-| 15 days | 72.5% | 90% | 77.5% | 97.5% |
+| 1 day | 85% | 95% | 87.5% | 97.5% |
+| 5 days | 82.5% | 95% | 90% | 97.5% |
+| 10 days | 72.5% | 97.5% | 80% | 97.5% |
+| 15 days | 70% | 90% | 75% | 97.5% |
 
-Calibration removes the under-coverage of the upper quantiles, and overshoots a little; pinball loss improves at some horizons and worsens at others, because a wider upper quantile costs loss on calm turns. Quarter-ends (16) were already covered at the upper quantiles. The median stays biased low: even after calibration, month-ends printed above it 52% to 65% of the time, depending on horizon. A finite-sample (n + 1) version of the shift is scored too and is far more conservative. Full table, by type, horizon and version, in `data/processed/turn_quantile_horizons.csv`; coefficients and current shifts per horizon in `turn_quantile_coefs_horizon.csv`. **Median bias.** The same shift applies to the median. Share of turns printing at or below it, out of sample:
+Calibration removes the under-coverage of the upper quantiles, and overshoots a little; pinball loss improves at some horizons and worsens at others, because a wider upper quantile costs loss on calm turns. Quarter-ends (16) were already covered at the upper quantiles. The median stays biased low: even after calibration, month-ends printed above it 45% to 62.5% of the time, depending on horizon. A finite-sample (n + 1) version of the shift is scored too and is far more conservative. Full table, by type, horizon and version, in `data/processed/turn_quantile_horizons.csv`; coefficients and current shifts per horizon in `turn_quantile_coefs_horizon.csv`. **Median bias.** The same shift applies to the median. Share of turns printing at or below it, out of sample:
 
 | type | horizon | n | raw | calibrated | used |
 |---|---|---|---|---|---|
-| month-end | 1 | 40 | 45.0% | 52.5% | calibrated |
-| month-end | 5 | 40 | 32.5% | 42.5% | calibrated |
-| month-end | 10 | 40 | 30.0% | 37.5% | calibrated |
-| month-end | 15 | 40 | 37.5% | 35.0% | raw |
-| quarter-end | 1 | 16 | 43.8% | 43.8% | raw |
-| quarter-end | 5 | 16 | 37.5% | 43.8% | calibrated |
-| quarter-end | 10 | 16 | 43.8% | 43.8% | raw |
-| quarter-end | 15 | 16 | 56.2% | 56.2% | raw |
+| month-end | 1 | 40 | 47.5% | 55.0% | raw |
+| month-end | 5 | 40 | 40.0% | 45.0% | calibrated |
+| month-end | 10 | 40 | 25.0% | 37.5% | calibrated |
+| month-end | 15 | 40 | 35.0% | 37.5% | calibrated |
+| quarter-end | 1 | 16 | 37.5% | 43.8% | calibrated |
+| quarter-end | 5 | 16 | 50.0% | 56.2% | raw |
+| quarter-end | 10 | 16 | 68.8% | 68.8% | raw |
+| quarter-end | 15 | 16 | 43.8% | 43.8% | raw |
 
-Where the shift does not bring the share closer to 50%, the raw median stays. That choice was made by looking at the same out-of-sample turns it is then scored on, so the deployed median's record is a retrospective selection; the calibrated 90th and 95th percentiles are not affected. When it applies, and the app marks it with a dagger and states the bias next to the turn forecasts (`data/processed/turn_median_bias.csv`).
+Where the shift does not bring the share closer to 50%, the raw median stays. The "used" column is the rule applied to every turn so far, which is what the app deploys (`data/processed/turn_median_bias.csv`); the app marks the raw median with a dagger and states its bias. Until 21 December 2026 the scored record used that same full-sample choice, picked by looking at the turns it was then scored on. Now each turn's median in the scores is chosen from earlier turns of its type and horizon only (`turn_quantiles.nested_median`, at least 8), so the record no longer contains that retrospective selection. The calibrated 90th and 95th percentiles were never affected.
 
-The one-day fit also takes the last print, SOFR minus the top of the range on the forecast date, because on the eve of a turn the pressure is already visible in it (tested in the second pass, below). The other horizons keep the four inputs above.
+**Inputs chosen walk-forward.** Two specifications compete at every horizon: the four inputs above, and the same plus the last print, SOFR minus the top of the range on the forecast date, because on the eve of a turn the pressure is already visible in it (second pass, below). Until 21 December 2026 the last print was used at one day only, a choice made after scoring both versions on the turns the app then reported. Now `turn_quantiles.select_nested` makes that choice inside the walk-forward: for each turn, the specification with the lower calibrated pinball loss (50th, 90th and 95th percentiles summed) on turns already printed by the forecast date is used, the four-input model until 12 such turns exist. The scores below are those nested forecasts, so selection is out of sample too. The app deploys the same rule run on every turn so far: the last print is in the fit at 1, 5 and 10 days, not at 15 (`spec` column of `turn_quantile_coefs_horizon.csv`). The nested record is somewhat worse than either fixed specification at some horizons (month-end 90th percentile at 5 days: 1.42 bp nested against 1.10 to 1.32 for the two fixed ones), the usual price of choosing honestly on a short history; `turn_ablation.csv` lists both.
 
-The app uses the calibrated quantiles at the horizon closest to the settlement days left until each turn, in the Next turns panel and for turn days in the calculator, and shows that horizon's walk-forward coverage beside each forecast. A turn more than 15 settlement days away shows no line ("outside tested horizon"), and the calculator declines a window that holds one: reusing the 15-day fit there would look like a validated forecast. Live, the turn state takes ON RRP and TGA as of the forecast's as-of date (`roll_cost.cutoff_scarcity`), as the backtest does. One timing gap remains in the backtest: its TGA for the forecast date is published at 4:00 p.m. ET the next day, after a morning forecast would be made.
+The app uses the calibrated quantiles at the horizon closest to the settlement days left until each turn, in the Next turns panel and for turn days in the calculator, and shows that horizon's walk-forward coverage beside each forecast. A turn more than 15 settlement days away shows no line ("outside tested horizon"), and the calculator declines a window that holds one: reusing the 15-day fit there would look like a validated forecast. Live, the turn state takes ON RRP and TGA as of the forecast's as-of date (`roll_cost.cutoff_scarcity`), as the backtest does. Until 21 December 2026 the backtest used the TGA balance for the forecast date itself in 369 of its 371 horizon forecasts. The Daily Treasury Statement publishes that balance at 4:00 p.m. ET the next business day, after a morning forecast, so the backtest now takes the balance one day earlier (`turn_quantiles.as_published`), which is what the live app already used, and asserts that it is dated before the forecast origin.
 
 ## Naive benchmark
 
@@ -172,29 +174,29 @@ On turn days the model also beats previous turn, 4.13 against 5.07 bp (p = 0.10)
 
 | type | h | n | model | naive | previous turn |
 |---|---|---|---|---|---|
-| month-end | 1 | 40 | 2.21 | 2.30 | 3.82 |
-| month-end | 5 | 40 | 3.44 | 3.93 | 3.82 |
-| month-end | 10 | 40 | 3.51 | 3.18 | 3.82 |
-| month-end | 15 | 40 | 3.70 | 3.95 | 3.82 |
-| quarter-end | 1 | 16 | 2.74 | 4.00 | 4.44 |
-| quarter-end | 5 | 16 | 3.49 | 5.69 | 4.44 |
-| quarter-end | 10 | 16 | 3.81 | 4.75 | 4.44 |
-| quarter-end | 15 | 16 | 4.16 | 4.81 | 4.44 |
+| month-end | 1 | 40 | 2.27 | 2.30 | 3.82 |
+| month-end | 5 | 40 | 3.46 | 3.93 | 3.82 |
+| month-end | 10 | 40 | 2.87 | 3.18 | 3.82 |
+| month-end | 15 | 40 | 3.72 | 3.95 | 3.82 |
+| quarter-end | 1 | 16 | 2.56 | 4.00 | 4.44 |
+| quarter-end | 5 | 16 | 3.52 | 5.69 | 4.44 |
+| quarter-end | 10 | 16 | 3.66 | 4.75 | 4.44 |
+| quarter-end | 15 | 16 | 4.06 | 4.81 | 4.44 |
 
 **Turn ranges** (`turn_naive_ranges.csv`): the naive range is naive plus the 5th to 95th percentiles of past naive errors at the same horizon, from turns already printed. Pinball loss in bp and the share of turns at or below the 90th percentile (target 90%):
 
 | type | h | pinball p90: calibrated / naive | at or below p90: calibrated / naive | naive two-sided 80% coverage |
 |---|---|---|---|---|
-| month-end | 1 | 0.92 / 0.81 | 98% / 78% | 72% |
-| month-end | 5 | 1.29 / 1.31 | 95% / 75% | 70% |
-| month-end | 10 | 1.36 / 1.05 | 95% / 80% | 78% |
-| month-end | 15 | 1.36 / 1.50 | 90% / 65% | 62% |
-| quarter-end | 1 | 0.76 / 1.59 | 100% / 50% | 38% |
-| quarter-end | 5 | 1.30 / 2.25 | 100% / 50% | 44% |
-| quarter-end | 10 | 1.43 / 2.27 | 100% / 56% | 50% |
-| quarter-end | 15 | 1.32 / 2.02 | 94% / 62% | 56% |
+| month-end | 1 | 0.87 / 0.81 | 95% / 78% | 72% |
+| month-end | 5 | 1.42 / 1.31 | 95% / 75% | 70% |
+| month-end | 10 | 1.08 / 1.05 | 98% / 80% | 78% |
+| month-end | 15 | 1.34 / 1.50 | 90% / 65% | 62% |
+| quarter-end | 1 | 0.96 / 1.59 | 100% / 50% | 38% |
+| quarter-end | 5 | 1.47 / 2.25 | 100% / 50% | 44% |
+| quarter-end | 10 | 1.18 / 2.27 | 94% / 56% | 50% |
+| quarter-end | 15 | 1.30 / 2.02 | 94% / 62% | 56% |
 
-Where the model loses to naive, plainly: one day ahead in 2020 and 2021, significantly (RMSE 2.01 against 0.95 bp in 2020, 1.10 against 0.72 in 2021), so its full-period gain over naive is not significant (p = 0.16) and it only wins clearly from 2024; on turn days one day ahead it ties naive; the forward path loses to naive on turn days at 2 and 10 days and everywhere at 20 days; and the turn median loses to naive on month-ends at short horizons, 3.02 against 2.30 bp at one day and 3.51 against 3.18 at ten. The naive range also has lower pinball loss on month-ends at 1 and 10 days, though it covers only 73% to 80% at its 90th percentile where the calibrated range covers 95% to 98%. On quarter-ends the calibrated quantiles beat naive at every horizon on both the median and the range. In the app, every comparison table in the Model section starts with the naive row, and a caption under Next turns says whether the calibrated range beats the naive one at the first turn's horizon.
+Where the model loses to naive, plainly: one day ahead in 2020 and 2021, significantly (RMSE 2.01 against 0.95 bp in 2020, 1.10 against 0.72 in 2021), so its full-period gain over naive is not significant (p = 0.16) and it only wins clearly from 2024; on turn days one day ahead it ties naive; the forward path loses to naive on turn days at 2 and 10 days and everywhere at 20 days; and the turn median only just beats naive on month-ends one day ahead, 2.27 against 2.30 bp. The naive range has lower pinball loss on month-ends at 1, 5 and 10 days, though it covers only 75% to 80% at its 90th percentile where the calibrated range covers 95% to 98%. None of the eight paired 95% bootstrap intervals against the naive range excludes zero (`turn_paired_q90.csv`), so the model has not been shown to beat it. On quarter-ends the calibrated quantiles beat naive at every horizon on both the median and the range. In the app, every comparison table in the Model section starts with the naive row, and a caption under Next turns says whether the calibrated range beats the naive one at the first turn's horizon.
 
 ## Analog table
 
@@ -322,29 +324,29 @@ Quarter-ends:
 
 | h | line | held | mean cushion bp | mean overshoot bp | worst overshoot bp | mean cushion $/bn | mean overshoot $/bn |
 |---|---|---|---|---|---|---|---|
-| 1 | model | 16/16 | 7.6 | 0.00 | 0.0 | 3,623 | 0 |
+| 1 | model | 16/16 | 9.6 | 0.00 | 0.0 | 4,613 | 0 |
 | 1 | naive | 8/16 | 1.1 | 1.64 | 10.0 (30 Sep 2024) | 531 | 606 |
-| 5 | model | 16/16 | 13.0 | 0.00 | 0.0 | 6,236 | 0 |
+| 5 | model | 16/16 | 14.7 | 0.00 | 0.0 | 7,251 | 0 |
 | 5 | naive | 8/16 | 1.8 | 2.31 | 9.3 (30 Jun 2025) | 825 | 804 |
-| 10 | model | 16/16 | 14.3 | 0.00 | 0.0 | 7,308 | 0 |
+| 10 | model | 15/16 | 10.9 | 0.10 | 1.6 (30 Jun 2025) | 4,846 | 28 |
 | 10 | naive | 9/16 | 1.7 | 2.33 | 12.0 (30 Jun 2025) | 750 | 880 |
-| 15 | model | 15/16 | 13.0 | 0.03 | 0.5 (30 Sep 2025) | 6,273 | 9 |
+| 15 | model | 15/16 | 12.7 | 0.04 | 0.6 (30 Sep 2025) | 6,027 | 11 |
 | 15 | naive | 10/16 | 2.0 | 2.02 | 10.4 (30 Jun 2025) | 1,035 | 840 |
 
 Month-ends:
 
 | h | line | held | mean cushion bp | mean overshoot bp | worst overshoot bp | mean cushion $/bn | mean overshoot $/bn |
 |---|---|---|---|---|---|---|---|
-| 1 | model | 39/40 | 8.0 | 0.14 | 5.5 (31 Oct 2025) | 4,919 | 114 |
+| 1 | model | 38/40 | 7.3 | 0.15 | 5.5 (31 Oct 2025) | 4,633 | 119 |
 | 1 | naive | 31/40 | 1.7 | 0.70 | 12.7 (31 Oct 2025) | 1,147 | 383 |
-| 5 | model | 38/40 | 7.9 | 0.56 | 22.2 (31 Oct 2025) | 4,650 | 465 |
-| 5 | naive | 29/40 | 2.3 | 1.21 | 14.0 (31 Oct 2025) | 1,442 | 782 |
-| 10 | model | 38/40 | 8.0 | 0.62 | 22.4 (31 Oct 2025) | 4,910 | 520 |
+| 5 | model | 38/40 | 8.9 | 0.59 | 21.8 (31 Oct 2025) | 5,026 | 466 |
+| 5 | naive | 30/40 | 2.3 | 1.21 | 14.0 (31 Oct 2025) | 1,442 | 782 |
+| 10 | model | 39/40 | 6.8 | 0.44 | 17.6 (31 Oct 2025) | 3,927 | 367 |
 | 10 | naive | 32/40 | 1.5 | 1.00 | 22.7 (31 Oct 2025) | 921 | 756 |
-| 15 | model | 36/40 | 7.1 | 0.72 | 23.8 (31 Oct 2025) | 4,388 | 593 |
+| 15 | model | 36/40 | 6.9 | 0.72 | 23.7 (31 Oct 2025) | 4,269 | 591 |
 | 15 | naive | 26/40 | 1.6 | 1.49 | 26.6 (31 Oct 2025) | 1,075 | 1,088 |
 
-On quarter-ends the model's line failed once in 64 forecasts, by 0.5 bp; the naive line failed 29 times, by up to 12.0 bp. The price of that safety is the cushion, 12.0 bp on average against 1.6 bp: the model's line is a conservative budget, not a tight quote. On month-ends both lines miss 31 October 2025, a Friday turn. At h = 1 SOFR printed 5.5 bp above the model's line and 12.7 bp above the naive one; before the one-day fit took the last print (December 2026, below), the model's miss was 18.3 bp.
+On quarter-ends the model's line failed in 2 of 64 forecasts, by 1.6 and 0.6 bp; the naive line failed 29 times, by up to 12.0 bp. The 64 forecasts are 16 quarter-ends, each forecast at four horizons, so they are not 64 independent tests. The price of that safety is the cushion, 12.0 bp on average against 1.6 bp: the model's line is a conservative budget, not a tight quote. On month-ends both lines miss 31 October 2025, a Friday turn. At h = 1 SOFR printed 5.5 bp above the model's line and 12.7 bp above the naive one; before the one-day fit took the last print (December 2026, below), the model's miss was 18.3 bp.
 
 This is not a P&L. Public data has no term repo quotes, so there is no rate at which the turn could actually have been locked. SOFR is a benchmark, a volume-weighted median, not a dealable rate: a desk's own level differs by collateral and counterparty.
 
@@ -377,7 +379,7 @@ Every idea below was backtested walk-forward on the live daily table (2,170 days
 | 10 | −0.21 (0.14) | −0.38 (0.005) | −0.17 (0.40) | +0.21 (0.45) | −0.52 (0.010) | −0.51 (<0.001) |
 | 15 | −0.19 (0.23) | +0.13 (0.33) | +0.08 (0.67) | −0.17 (0.56) | −0.20 (0.37) | +0.19 (0.21) |
 
-At one day it helps clearly; at 5 and 15 days it does not, and 10 days alone is not a pattern, so only the one-day fit uses it (`turn_quantiles.HORIZON_EXTRA`). One-day median error on month-ends falls from 3.02 to 2.21 bp and now beats naive (2.30). The one-day 90% line on 31 October 2025 rises from +3.7 to +16.5 bp against a print of +22. The app's "what moves the line" caption shows each input's contribution against an average past turn.
+At one day it helps clearly; at 5 and 15 days it does not, and 10 days alone is not a pattern, so at first only the one-day fit used it. Since 21 December 2026 that choice is made walk-forward at every horizon (Turn quantiles, above), and the scores above came from looking at all turns, so they overstate the gain. One-day median error on month-ends falls from 3.02 to 2.21 bp and now beats naive (2.30). The one-day 90% line on 31 October 2025 rises from +3.7 to +16.5 bp against a print of +22. The app's "what moves the line" caption shows each input's contribution against an average past turn.
 
 **Not adopted: foreign banks' reporting dates.** Canadian banks close their fiscal year on 31 October and their quarters on the last day of January, April and July. Since 2023 the October month-end ranked first of the eight non-quarter month-ends in 2023, 2024 and 2025 and second in 2026. As inputs they did not help: an October flag in the turn model left month-end pinball loss flat on average (q90 1.30 against 1.27 bp) and cut 15-day coverage to 83%; a flag for all four Canadian quarter-ends was worse at the median and the 90th percentile and level at the 95th. In the one-day LASSO, R² against AR(1) moved from +0.048 to +0.047 (October) and +0.047 (all four). With one October turn a year, a flag has five or six observations to learn from; the October pattern is real in the data but too thin to fit.
 
@@ -429,6 +431,22 @@ Paired per-turn differences with a bootstrap over turns (`turn_paired_q90.csv`):
 **Smaller corrections.** Turns beyond 15 settlement days show no line. The live turn state uses ON RRP and TGA at the data cutoff. The rate-table count is computed. A test workflow runs on every push, and `requirements-lock.txt` pins the versions the tests passed with.
 
 **Reported as found, not changed.** The 46% figure for 17 September 2019 is its share of the squared deviations of the raw spread from its sample mean; nine daily targets are capped at ±25 bp. The one-day DM gain is significant from 2024 (R² against AR(1) +0.129, p = 0.0002, 703 days) but not over the whole sample (+0.044, p = 0.26, 1,605 days), and the 2024 start was chosen after looking. On all month-end turns the daily model loses to naive over the full sample (2.80 against 2.50 bp) and wins from 2024 (3.59 against 4.53). Tree models in the rival table used fixed hyperparameters while the linear models were cross-validated, so they test those specifications, not tree methods in general. The December feature searches made more comparisons than the five flags the Bonferroni correction covers. The historical turn table converts spreads to SOFR with the realised Fed range, so its SOFR levels are conditional on the realised policy path. The carry backtest is a hypothetical allocation, not executed trades. Standardisation and the AR first stage are fitted before the inner time-series CV of the LASSO penalty, so inner folds share preprocessing; the outer walk-forward holdout is clean.
+
+## Review of 21 December 2026
+
+A second independent review (OpenAI Codex) audited the method and recalculated the published figures. Each finding below was checked against the code and the data before anything changed; all were confirmed.
+
+**Future Fed decisions in the forward backtest.** The path copied the target day's realised `rate_change` and `rate_change_lag1` flags into every horizon, so a forecast made on 5 December 2025 for 12 December knew of the 10 December cut. 162 of the 7,973 forecasts at two days or more carried a future decision. The flags are now kept only when the decision had been announced by the morning the forecast is issued (`forward_backtest.known_policy`); later ones take the no-change scenario, as the live job does. The LASSO selects the flag rarely, so only 3 forecasts moved, by at most 0.78 bp, and every RMSE in the forward table moved by less than 0.001 bp. Rerunning the unchanged code on this machine moves 15-day coverage on ordinary days from 71.2% to 70.6%, a floating-point difference between machines, not a result of the fix.
+
+**TGA before publication in the turn backtest.** Fixed as described under Turn quantiles. Alone, with the earlier specification, this moves the calibrated 90th-percentile pinball loss by at most 0.06 bp at any horizon and type.
+
+**Model selection on the evaluation sample.** The last print at one day and the raw-or-calibrated median were both chosen after seeing the scores they were then reported with. Both choices are now made walk-forward (Turn quantiles, above). This moves the numbers more than the timing fixes, in both directions. The calibrated 90th-percentile pinball loss at 1, 5, 10 and 15 days goes from 0.92, 1.29, 1.36 and 1.36 bp to 0.87, 1.42, 1.08 and 1.34 on month-ends, and from 0.76, 1.30, 1.43 and 1.32 to 0.96, 1.47, 1.18 and 1.30 on quarter-ends. On quarter-ends the line now fails in 2 of 64 forecasts instead of 1. Against the naive range, still none of the eight paired bootstrap intervals excludes zero. Against the historical premium the model still has the lower mean loss everywhere, clearly on month-ends at 1, 10 and 15 days and quarter-ends at 1 day. The daily model's own design (two stages, a 500-day window, the ±25 bp cap) was also fixed after earlier backtests; it is not re-selected walk-forward, and its scores should be read with that in mind. The only fully untouched evidence is the live record that starts once a specification is frozen.
+
+**Live horizon scoring.** The archive was scored against a different target from the backtest's; fixed as described under Forward-path archive. The error in published SOFR is now shown beside it.
+
+**Archive provenance.** The archive is append-only and each new row records its code version and coefficient hash (Forward-path archive, above).
+
+**Timing headline.** The Track record headline is now the count of forecasts ready by 10:00 a.m. ET on the settlement day, 0 of 27 on 21 December, not the count issued before the print, which a same-day nowcast always passes. No scheduling change was made: GitHub's scheduled runs start hours late (Live forecast, above), and a reliable morning run needs a scheduler the project does not have.
 
 ## Extensions left out for lack of time
 

@@ -27,7 +27,7 @@ class TestForward(unittest.TestCase):
         h1 = PATHS[PATHS["h"] == 1].merge(oos, left_on="target", right_on="date")
         self.assertEqual(len(h1), len(oos))
         np.testing.assert_allclose(h1["f"], h1["two_stage"], atol=1e-8)
-        np.testing.assert_allclose(h1["y_x"], h1["y_y"])
+        np.testing.assert_allclose(h1["y_x"], h1["y_y"], atol=1e-9)
 
     def test_targets_are_h_settlement_days_ahead(self):
         dates = pd.read_csv(PROC / "daily.csv", parse_dates=["date"])["date"].sort_values()

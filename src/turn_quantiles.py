@@ -13,8 +13,12 @@ Model
     "highs", alpha=0, so no penalty) at the 50th, 90th and 95th percentiles.
     Features: a quarter-end flag and past-only scarcity state, all as
     build_dataset.py already defines them for the turn date: rrp_bn_lag1 and
-    tga_bn_lag1 (last observation strictly before the turn) and base_bp (the
-    median spread over the 60 previous days). Month-ends and quarter-ends are
+    tga_bn_lag1 and base_bp (the median spread over the 60 previous days).
+    TGA is taken as published when the forecast is issued (as_published):
+    the Daily Treasury Statement for day x is out at 4:00 p.m. ET on x + 1,
+    so a forecast issued on the morning after its origin t sees TGA up to
+    t - 1, not t. Until the review of 21 Dec 2026 the backtest used TGA for t
+    in 369 of 371 horizon forecasts, while the live app already used t - 1. Month-ends and quarter-ends are
     pooled with the flag; year-ends get no model.
     Walk-forward: each turn is forecast from a fit on all earlier month-end
     and quarter-end turns only, standardised on those turns only. A variant
@@ -85,20 +89,44 @@ TAUS = (0.50, 0.90, 0.95)
 QCOLS = ["q50", "q90", "q95"]
 STATE = ["rrp_bn_lag1", "tga_bn_lag1", "base_bp"]
 FEATURES = ["is_qe", *STATE]
-# Extra inputs by forecast horizon. At one settlement day the turn model also
-# takes SOFR minus the top of the range on the forecast date (last_spread):
-# the pressure already visible on the eve of the turn. Tested on 11 Dec 2026
-# at every horizon: it lowered pinball loss at h = 1 (month-end q50 p = 0.035,
-# q95 p = 0.004) but not consistently at 5 or 15 days, so only h = 1 uses it.
-HORIZON_EXTRA = {1: ["last_spread"]}
+# Candidate specifications. "+ last spread" adds SOFR minus the top of the
+# range on the forecast date: the pressure already visible before the turn.
+# Until the review of 21 Dec 2026 it was adopted for h = 1 only, after
+# looking at the scores of both versions on the same turns used to report
+# the result. Now the choice is part of the walk-forward (select_nested): at
+# each turn, the specification with the lower calibrated pinball loss on
+# turns already printed is used, and the deployed specification is that rule
+# applied to every turn printed so far (DEPLOYED_SPEC, written by main()).
+SPECS = {"base": FEATURES, "+ last spread": [*FEATURES, "last_spread"]}
 ALL_FEATURES = [*FEATURES, "last_spread"]
+MIN_SELECT = 12       # earlier calibrated forecasts needed before choosing a spec
 
 
 def features_for(h: int | None) -> list[str]:
-    return [*FEATURES, *HORIZON_EXTRA.get(h, [])]
+    """Inputs of the deployed model at horizon h, from turn_quantile_coefs_horizon.csv."""
+    p = PROC / "turn_quantile_coefs_horizon.csv"
+    if h is not None and p.exists():
+        c = pd.read_csv(p)
+        r = c[(c["horizon"] == h) & (c["quantile"] == "q50")]
+        if len(r) and "spec" in r:
+            return SPECS[r["spec"].iloc[0]]
+    return FEATURES
+
+
 MIN_TRAIN = 24        # earlier turns needed before the model forecasts
 RECENT_DAYS = 500     # window of the recent-only variant, in SOFR days
 MIN_TYPE = 8          # earlier turns of a type needed for baseline (b)
+
+
+def as_published(daily: pd.DataFrame) -> pd.DataFrame:
+    """daily.csv with tga_bn_lag1 (and its date) moved back one SOFR day, so
+    row k carries the last TGA balance published by the morning of day k:
+    the balance dated before day k - 1. ON RRP needs no shift: day t's
+    operation results are out at 1:15 p.m. ET on t."""
+    d = daily.sort_values("date").reset_index(drop=True).copy()
+    d["tga_bn_lag1"] = d["tga_bn_lag1"].shift(1)
+    d["tga_lag1_date"] = pd.to_datetime(d["tga_lag1_date"]).shift(1)
+    return d
 
 
 def turn_days(daily: pd.DataFrame) -> pd.DataFrame:
@@ -163,12 +191,18 @@ def horizon_turns(t: pd.DataFrame, daily: pd.DataFrame, h: int) -> pd.DataFrame:
     pool = pool[src >= 0]
     src = src[src >= 0]
     pool[STATE] = d.loc[src, STATE].to_numpy()
+    pool["tga_date"] = pd.to_datetime(d.loc[src, "tga_lag1_date"]).to_numpy()
     pool["made_row"] = pool["row"] - h
     pool["made_date"] = d.loc[pool["made_row"].clip(lower=0), "date"].to_numpy()
     # SOFR minus the top of the range printed on the forecast date, known
     # when the forecast is made (the same morning, 8:00 a.m. ET).
     pool["last_spread"] = d.loc[pool["made_row"].clip(lower=0), "spread_hi_bp"].to_numpy()
-    return pool.dropna(subset=STATE)
+    pool = pool.dropna(subset=STATE)
+    # Publication check: the TGA balance used must be dated before the
+    # forecast origin, since day t's balance is published after the forecast.
+    late = pool["tga_date"].notna() & (pool["tga_date"] >= pool["made_date"])
+    assert not late.any(), f"TGA not yet published at {int(late.sum())} forecast origins"
+    return pool
 
 
 def walk_forward_horizon(pool: pd.DataFrame, h: int,
@@ -230,21 +264,92 @@ def score_horizons(all_fc: pd.DataFrame) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-def horizon_coefs(t: pd.DataFrame, daily: pd.DataFrame, cal: pd.DataFrame) -> pd.DataFrame:
-    """Full-sample coefficients per horizon, plus today's calibration shift:
-    the conformal quantile of every out-of-sample error at that horizon."""
+def horizon_coefs(t: pd.DataFrame, daily: pd.DataFrame, specs: dict) -> pd.DataFrame:
+    """Full-sample coefficients per horizon for the deployed specification,
+    plus today's calibration shift: the quantile of every out-of-sample error
+    of that specification at that horizon. specs[h] holds each candidate's
+    calibrated walk-forward forecasts."""
     out = []
     for h in HORIZONS:
+        name = deployed_spec(specs[h])
         pool = horizon_turns(t, daily, h)
-        c = final_coefs(pool.assign(type=pool["type"]), features_for(h))
-        g = cal[cal["horizon"] == h]
+        c = final_coefs(pool.assign(type=pool["type"]), SPECS[name])
+        g = specs[h][name]
         for i, (col, tau) in enumerate(zip(QCOLS, TAUS)):
             e = (g["y"] - g[col]).to_numpy()
             c.loc[i, "shift"] = float(np.quantile(e, tau))
             c.loc[i, "n_errors"] = len(e)
         c.insert(0, "horizon", h)
+        c.insert(1, "spec", name)
         out.append(c)
     return pd.concat(out, ignore_index=True)
+
+
+def _spec_loss(fc: pd.DataFrame) -> pd.Series:
+    """Per turn, the sum of calibrated pinball losses at q50, q90 and q95."""
+    loss = 0.0
+    for c, tau in zip(QCOLS, TAUS):
+        u = fc["y"] - fc[c + "_cal"]
+        loss = loss + np.maximum(tau * u, (tau - 1) * u)
+    return pd.Series(np.asarray(loss, float), index=fc["date"])
+
+
+def spec_forecasts(pool: pd.DataFrame, h: int) -> dict:
+    """Walk-forward forecasts of every candidate specification, each calibrated
+    on its own past errors (plus the finite-sample variant)."""
+    return {name: calibrate(calibrate(walk_forward_horizon(pool, h, feats)),
+                            finite_sample=True, suffix="_fs").assign(spec=name)
+            for name, feats in SPECS.items()}
+
+
+def deployed_spec(fcs: dict) -> str:
+    """The rule select_nested applies, run on every turn printed so far."""
+    losses = {k: _spec_loss(v).dropna() for k, v in fcs.items()}
+    common = set.intersection(*(set(v.index) for v in losses.values()))
+    if len(common) < MIN_SELECT:
+        return "base"
+    means = {k: float(v[v.index.isin(common)].mean()) for k, v in losses.items()}
+    return min(SPECS, key=lambda k: (means[k], k != "base"))
+
+
+def select_nested(fcs: dict) -> pd.DataFrame:
+    """Nested walk-forward choice of specification. For each turn, compare the
+    candidates' mean calibrated pinball loss on the turns printed by the
+    forecast date (at least MIN_SELECT); use the lower one, the base model
+    until there are enough. Nothing after the forecast date enters the
+    choice, so the selected forecasts are out of sample, selection included."""
+    losses = {k: _spec_loss(v) for k, v in fcs.items()}
+    base = fcs["base"].sort_values("date").reset_index(drop=True)
+    by_spec = {k: v.set_index("date") for k, v in fcs.items()}
+    rows = []
+    for _, r in base.iterrows():
+        pick = "base"
+        past = {k: v[(v.index <= r["made_date"])].dropna() for k, v in losses.items()}
+        common = set.intersection(*(set(v.index) for v in past.values()))
+        if len(common) >= MIN_SELECT:
+            means = {k: float(v[v.index.isin(common)].mean()) for k, v in past.items()}
+            pick = min(SPECS, key=lambda k: (means[k], k != "base"))
+        rows.append(by_spec[pick].loc[r["date"]].to_dict() | {"date": r["date"], "spec": pick})
+    return pd.DataFrame(rows)
+
+
+def nested_median(hz: pd.DataFrame) -> pd.DataFrame:
+    """Raw or calibrated median, chosen per turn from earlier turns only: the
+    calibrated one where, on the turns of the same type and horizon printed
+    by the forecast date (at least MIN_TYPE), its share at or below is closer
+    to 50% than the raw one's. Until the review of 21 Dec 2026 this choice was
+    made once, on the same turns it was then scored on."""
+    out = hz.copy()
+    out["use_cal_nested"] = False
+    for (typ, h), g in out.dropna(subset=["q50_cal"]).groupby(["type", "horizon"]):
+        for i, r in g.iterrows():
+            past = g[g["date"] <= r["made_date"]]
+            if len(past) < MIN_TYPE:
+                continue
+            raw = abs((past["y"] <= past["q50"]).mean() - 0.5)
+            cal = abs((past["y"] <= past["q50_cal"]).mean() - 0.5)
+            out.at[i, "use_cal_nested"] = bool(cal < raw)
+    return out
 
 
 def median_bias(scores: pd.DataFrame) -> pd.DataFrame:
@@ -355,24 +460,27 @@ ABLATION = {
 }
 
 
-def ablation(t: pd.DataFrame, daily: pd.DataFrame, sample: pd.DataFrame) -> pd.DataFrame:
+def ablation(t: pd.DataFrame, daily: pd.DataFrame, sample: pd.DataFrame,
+             nested: pd.DataFrame) -> pd.DataFrame:
     """Which inputs earn their place: the same walk-forward and calibration
     as the app's model, adding one block of inputs at a time, scored on the
-    naive_scores sample by p90 pinball loss and coverage. The last step is
-    the app's model (last spread at h = 1 only); raw rows show calibration."""
+    naive_scores sample by p90 pinball loss and coverage. The last rows are
+    the app's evaluation, the nested choice between the last two steps;
+    raw rows show calibration."""
     rows = []
     for h in HORIZONS:
         pool = horizon_turns(t, daily, h)
-        steps = {**ABLATION, "+ last spread at h = 1 (app model)": features_for(h)}
+        steps = {**ABLATION, "+ last spread": SPECS["+ last spread"]}
         keep = sample[sample["horizon"] == h][["date"]]
-        for name, feats in steps.items():
-            fc = walk_forward_horizon(pool, h, feats)
-            fc = calibrate(fc).merge(keep, on="date")
+        fcs = {name: calibrate(walk_forward_horizon(pool, h, feats)) for name, feats in steps.items()}
+        fcs["nested selection (app evaluation)"] = nested[nested["horizon"] == h]
+        for name, fc in fcs.items():
+            fc = fc.merge(keep, on="date")
             for typ in ("month-end", "quarter-end"):
                 g = fc[fc["type"] == typ]
                 y = g["y"].to_numpy()
                 for version, col in (("raw", "q90"), ("calibrated", "q90_cal")):
-                    if version == "raw" and not name.startswith("+ last"):
+                    if version == "raw" and not name.startswith("nested"):
                         continue
                     rows.append({"type": typ, "horizon": h, "inputs": name, "version": version,
                                  "n": len(g), "pinball_q90": pinball(y, g[col].to_numpy(), 0.9),
@@ -386,10 +494,9 @@ def _common(hz: pd.DataFrame) -> pd.DataFrame:
     return f[f["date"].isin(common)].copy()
 
 
-def naive_scores(hz: pd.DataFrame, policy: pd.DataFrame):
-    f = _common(hz)
-    use = f.apply(lambda r: policy.loc[(r["type"], r["horizon"]), "use_calibrated"], axis=1)
-    f["q50_used"] = np.where(use, f["q50_cal"], f["q50"])
+def naive_scores(hz: pd.DataFrame):
+    f = _common(nested_median(hz))
+    f["q50_used"] = np.where(f["use_cal_nested"], f["q50_cal"], f["q50"])
     med, rng = [], []
     for typ in ("month-end", "quarter-end", "all"):
         for h, g in f.groupby("horizon"):
@@ -483,7 +590,7 @@ def score(fc: pd.DataFrame, t: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> int:
-    daily = pd.read_csv(PROC / "daily.csv", parse_dates=["date"])
+    daily = as_published(pd.read_csv(PROC / "daily.csv", parse_dates=["date"]))
     oos = pd.read_csv(PROC / "oos_predictions.csv", parse_dates=["date"])
     t = turn_days(daily)
 
@@ -500,22 +607,22 @@ def main() -> int:
     sc.to_csv(PROC / "turn_quantile_scores.csv", index=False)
     final_coefs(t).to_csv(PROC / "turn_quantile_coefs.csv", index=False)
 
-    hz = pd.concat([calibrate(calibrate(walk_forward_horizon(horizon_turns(t, daily, h), h)),
-                              finite_sample=True, suffix="_fs")
-                    for h in HORIZONS], ignore_index=True)
+    specs = {h: spec_forecasts(horizon_turns(t, daily, h), h) for h in HORIZONS}
+    hz = pd.concat([select_nested(specs[h]) for h in HORIZONS], ignore_index=True)
     hz.to_csv(PROC / "turn_quantiles_horizon.csv", index=False)
     hs = score_horizons(hz)
     hs.to_csv(PROC / "turn_quantile_horizons.csv", index=False)
-    horizon_coefs(t, daily, hz).to_csv(PROC / "turn_quantile_coefs_horizon.csv", index=False)
+    hc = horizon_coefs(t, daily, specs)
+    hc.to_csv(PROC / "turn_quantile_coefs_horizon.csv", index=False)
     mb = median_bias(hs)
     mb.to_csv(PROC / "turn_median_bias.csv", index=False)
     nz = premium_ranges(naive_ranges(add_naive(hz, daily, t)), daily, t)
-    nmed, nrng = naive_scores(nz, mb.set_index(["type", "horizon"]))
+    nmed, nrng = naive_scores(nz)
     nmed.to_csv(PROC / "turn_naive_median.csv", index=False)
     nrng.to_csv(PROC / "turn_naive_ranges.csv", index=False)
     pq = paired_q90(nz)
     pq.to_csv(PROC / "turn_paired_q90.csv", index=False)
-    ab = ablation(t, daily, _common(nz))
+    ab = ablation(t, daily, _common(nz), hz)
     ab.to_csv(PROC / "turn_ablation.csv", index=False)
 
     with pd.option_context("display.width", 220, "display.max_columns", 30):
@@ -533,6 +640,11 @@ def main() -> int:
         print(nrng.round(3).to_string(index=False))
         print("\npaired p90 pinball difference, model minus benchmark (bp):")
         print(pq.round(3).to_string(index=False))
+        print("\nspecification used, by horizon (deployed; nested share of turns):")
+        for h in HORIZONS:
+            g = hz[hz["horizon"] == h]
+            print(f"  h={h:2d}  deployed {hc[hc['horizon'] == h]['spec'].iloc[0]:<14}"
+                  f"  nested: {g['spec'].value_counts().to_dict()}")
         print("\nablation, p90 pinball and coverage:")
         print(ab.round(3).to_string(index=False))
     print(f"wrote {PROC / 'turn_quantiles.csv'} and turn_quantile_scores.csv, "

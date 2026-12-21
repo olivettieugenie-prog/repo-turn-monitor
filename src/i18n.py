@@ -89,7 +89,10 @@ EN: dict[str, object] = {
         "floor, ON RRP usage and SRF take-up."
     ),
     "ch_rrp_daily": "ON RRP usage, daily",
-    "cap_short_model": "All scores are out of sample and walk-forward; method notes are at the bottom.",
+    "cap_short_model": ("Scores are walk-forward. The turn model also picks its inputs and its "
+                        "median walk-forward; the daily model's design was fixed after seeing "
+                        "backtest results, so its scores are not fully untouched. Method notes "
+                        "are at the bottom."),
     "cap_short_carry": (
         "The point forecast earns nothing on the overnight choice: {edge} bp "
         "over AR(1), out of a whole prize of {prize} bp a year. So this is a "
@@ -736,7 +739,10 @@ FR: dict[str, object] = {
         "plancher, recours à l'ON RRP et à la SRF."
     ),
     "ch_rrp_daily": "Recours à l'ON RRP, quotidien",
-    "cap_short_model": "Tous les scores sont hors échantillon et glissants ; les notes de méthode figurent en bas de page.",
+    "cap_short_model": ("Les scores sont glissants. Le modèle d'échéance choisit aussi ses "
+                        "variables et sa médiane en glissant ; la forme du modèle quotidien a été "
+                        "fixée après avoir vu des résultats de backtest, ses scores ne sont donc "
+                        "pas entièrement vierges. Les notes de méthode figurent en bas de page."),
     "cap_short_carry": (
         "La prévision ponctuelle ne rapporte rien sur le choix au jour le jour : "
         "{edge} pb de plus que l'AR(1), sur une opportunité totale de {prize} pb "
@@ -1440,9 +1446,11 @@ EN.update({
     "evo_pending": "upcoming",
     "hz_title": "Live record by horizon",
     "hz_cap": (
-        "Every archived run scored against the print. One target day appears "
-        "at several horizons, so rows overlap and are not independent. Target "
-        "coverage 80%."
+        "Every archived run scored against the print, as the backtest scores it: "
+        "the deviation from the 60-day median stored with the forecast. SOFR error: "
+        "the implied SOFR shown against published SOFR, which also counts Fed moves "
+        "the path could not know. One target day appears at several horizons, so rows "
+        "overlap and are not independent. Target coverage 80%."
     ),
     "hz_h": "days ahead",
     "hz_mae": "mean error, bp",
@@ -1589,9 +1597,12 @@ FR.update({
     "evo_pending": "à venir",
     "hz_title": "Suivi en direct par horizon",
     "hz_cap": (
-        "Chaque passage archivé est comparé à la publication. Un même jour "
-        "cible apparaît à plusieurs horizons : les lignes se recouvrent et ne "
-        "sont pas indépendantes. Couverture cible 80 %."
+        "Chaque passage archivé est comparé à la publication, comme dans le backtest : "
+        "l'écart à la médiane sur 60 jours enregistrée avec la prévision. Erreur SOFR : "
+        "le SOFR implicite affiché face au SOFR publié, qui compte aussi les décisions "
+        "de la Fed que le chemin ne pouvait pas connaître. Un même jour cible apparaît à "
+        "plusieurs horizons : les lignes se recouvrent et ne sont pas indépendantes. "
+        "Couverture cible 80 %."
     ),
     "hz_h": "jours d'avance",
     "hz_mae": "erreur moyenne, pb",
@@ -1780,6 +1791,11 @@ EN.update({
     "trk_k_time_cap2": ("first run per day · ready by 10:00 a.m. New York on the day: {k}/{n} · "
                         "first run after the day ended: {late}"),
     "trk_missing": "no forecast for {days}",
+    "trk_k_ready": "Ready by 10:00 a.m. New York",
+    "trk_k_ready_cap": ("first run per target day, against the morning funding decision · "
+                        "issued before the SOFR print: {k}/{n} · first run after the day ended: {late}"),
+    "hz_sofr": "SOFR error, bp",
+    "hz_sofr_naive": "last SOFR, bp",
     "tr_sofr_range": "SOFR range shown, %",
     "tr_sofr_real": "SOFR printed, %",
     "tr_hit_level": "SOFR inside",
@@ -1813,8 +1829,9 @@ EN.update({
     "bm_cell": "{p} ({k}/{n})",
     "bm_cap": (
         "Pinball loss in bp (turns at or below the line). The model beats the premium at "
-        "every horizon, clearly (95% bootstrap) on month-ends and 1-day quarter-ends. Against "
-        "naive no gap is clear; naive wins month-ends at 1 and 10 days."
+        "every horizon, clearly (95% bootstrap) on month-ends at 1, 10 and 15 days and on "
+        "1-day quarter-ends. Against naive no gap is clear; naive wins month-ends at 1, 5 "
+        "and 10 days."
     ),
 })
 FR.update({
@@ -1828,6 +1845,11 @@ FR.update({
     "trk_k_time_cap2": ("premier calcul par jour · prête à 10 h New York le jour même : {k}/{n} · "
                         "premier calcul après la fin du jour : {late}"),
     "trk_missing": "aucune prévision pour {days}",
+    "trk_k_ready": "Prête à 10 h New York",
+    "trk_k_ready_cap": ("premier calcul par jour cible, face à la décision de financement du matin · "
+                        "émise avant la publication du SOFR : {k}/{n} · premier calcul après la fin du jour : {late}"),
+    "hz_sofr": "erreur SOFR, pb",
+    "hz_sofr_naive": "dernier SOFR, pb",
     "tr_sofr_range": "fourchette SOFR affichée, %",
     "tr_sofr_real": "SOFR publié, %",
     "tr_hit_level": "SOFR dedans",
@@ -1861,8 +1883,9 @@ FR.update({
     "bm_cell": "{p} ({k}/{n})",
     "bm_cap": (
         "Perte pinball en pb (échéances sous la ligne). Le modèle bat la prime à chaque "
-        "horizon, nettement (bootstrap 95 %) sur les fins de mois et à 1 jour en trimestre. "
-        "Face au naïf, pas d'écart net."
+        "horizon, nettement (bootstrap 95 %) sur les fins de mois à 1, 10 et 15 jours et à "
+        "1 jour en trimestre. Face au naïf, pas d'écart net ; le naïf gagne les fins de mois "
+        "à 1, 5 et 10 jours."
     ),
 })
 

@@ -19,8 +19,14 @@ For every out-of-sample forecast date t and h in 1, 2, 5, 10, 15, 20:
   interval  80%: the 10th and 90th percentile of the last 250 errors at the
             same horizon whose target day is on or before t.
 
-The target day's rate_change flag is the realised one, as in model_lasso.py;
-the app reads it from the FOMC table instead.
+Policy flags (review of 21 Dec 2026). A target-range change effective on day
+x is announced at 2:00 p.m. ET on the business day before x, so a forecast
+issued on the morning of t + 1 knows rate_change only for t + 1 (h = 1) and
+rate_change_lag1 only up to h = 2. Beyond that the path takes the no-change
+scenario (both flags 0), which is what the live job does: it reads the
+implementation-note table, which holds only decisions already announced.
+Earlier versions copied the realised flags of the target day into every
+horizon, a look-ahead on 162 of the 7,973 forecasts at h >= 2.
 
 Naive benchmarks (forward_backtest_naive.csv): naive holds today's deviation
 flat to every horizon (at h = 1 it is the naive column of oos_predictions.csv);
@@ -66,6 +72,18 @@ def fit_block(Xtr: pd.DataFrame, ytr: np.ndarray):
     return float(b1.intercept_), float(b1.coef_[0]), st2, mu, sd, other
 
 
+def known_policy(x: pd.DataFrame, h: int) -> pd.DataFrame:
+    """Keep only the policy flags announced by the forecast's issue time.
+    rate_change on the target is known at h = 1 (decided the afternoon of t),
+    rate_change_lag1 at h <= 2; later decisions are unknown, so 0."""
+    x = x.copy()
+    if h > 1:
+        x["rate_change"] = 0.0
+    if h > 2:
+        x["rate_change_lag1"] = 0.0
+    return x
+
+
 def paths(daily: pd.DataFrame, horizons=HORIZONS) -> pd.DataFrame:
     d = daily.sort_values("date").reset_index(drop=True)
     X, y, when = m.build(d)
@@ -100,6 +118,7 @@ def paths(daily: pd.DataFrame, horizons=HORIZONS) -> pd.DataFrame:
                 j = row_of[target]                 # X row whose target is that day
                 xh = X.loc[[i], other].copy()
                 xh[m.AHEAD] = X.loc[j, m.AHEAD].to_numpy()   # the target day's calendar
+                xh = known_policy(xh, h)
                 ar = dev0
                 for _ in range(h):
                     ar = c + phi * ar

@@ -45,16 +45,41 @@ class ArchiveTest(unittest.TestCase):
         self.assertEqual(len(m), len(a.drop_duplicates(archive.KEY)))
         self.assertTrue(m["run_time_utc"].is_monotonic_increasing)
 
+    def test_archive_rows_are_never_replaced(self):
+        a = ARCH.head(10)
+        b = a.copy()
+        b["forecast_bp"] = b["forecast_bp"] + 5.0      # a rerun with other numbers
+        m = archive.merge(a, b)
+        self.assertTrue(np.allclose(m["forecast_bp"].to_numpy(),
+                                    a.sort_values(archive.KEY)["forecast_bp"].to_numpy()))
+
+    def test_provenance_columns(self):
+        p = archive.provenance("live")
+        self.assertEqual(set(p), set(archive.PROVENANCE))
+        self.assertEqual(p["q_source"], "live")
+        self.assertEqual(len(p["coefs_hash"]), 12)
+
     def test_score_joins_the_print(self):
         s = archive.score(ARCH, DAILY_TAIL)
         nov30 = s[s["date"] == pd.Timestamp("2026-11-30")]
         d = DAILY_TAIL.set_index("date").loc[pd.Timestamp("2026-11-30")]
         self.assertTrue((nov30["realised_top_bp"] == d["spread_hi_bp"]).all())
-        self.assertTrue((nov30["realised_dev_bp"] == d["dev_w_bp"]).all())
+        # scored against the base stored with each forecast, as the backtest does
+        self.assertTrue(np.allclose(nov30["realised_dev_bp"],
+                                    (d["spread_hi_bp"] - nov30["base_bp"]).clip(-25, 25)))
+
         q = nov30.dropna(subset=["q90_bp"])
         self.assertTrue(((q["realised_top_bp"] <= q["q90_bp"]) == (q["below_q90"] == 1)).all())
         # an upcoming day stays unscored
         self.assertTrue(s[s["date"] == pd.Timestamp("2026-12-31")]["realised_dev_bp"].isna().all())
+
+    def test_sofr_error_against_the_implied_level(self):
+        tail = DAILY_TAIL.assign(target_hi=3.75)
+        s = archive.score(ARCH, tail)
+        r = s.dropna(subset=["sofr_err_bp"]).iloc[0]
+        d = tail.set_index("date").loc[r["date"]]
+        self.assertAlmostEqual(r["sofr_err_bp"],
+                               100 * (3.75 + d["spread_hi_bp"] / 100 - r["implied_sofr_pct"]))
 
     def test_naive_is_the_deviation_on_the_as_of_date(self):
         s = archive.score(ARCH, DAILY_TAIL)
@@ -196,7 +221,7 @@ class TrackTabTest(unittest.TestCase):
                 self.assertEqual(len(at.exception), 0, at.exception)
                 labels = [m.label for m in at.metric]
                 # Three tiles since the declutter pass: gain and bias sit in a caption.
-                for k in ("trk_k_hit", "trk_k_mae", "trk_k_time"):
+                for k in ("trk_k_hit", "trk_k_mae", "trk_k_ready"):
                     self.assertIn(T[k], labels)
                 self.assertEqual(len(at.download_button), 0)   # tables carry their own download icon
                 self.assertEqual(at.selectbox(key="evo_turn").value, 0)

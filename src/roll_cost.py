@@ -46,7 +46,7 @@ from market_calendar import (business_days, fomc_meetings, next_business_day,
 ROOT = Path(__file__).resolve().parent.parent
 FEATURES = ["is_qe", "rrp_bn_lag1", "tga_bn_lag1", "base_bp"]
 # Used only by the one-day turn fit: SOFR minus the top of the range on the
-# state's data date (turn_quantiles.HORIZON_EXTRA).
+# state's data date (turn_quantiles.SPECS; the deployed spec per horizon is in turn_quantile_coefs_horizon.csv).
 EXTRA = ["last_spread"]
 
 
@@ -194,7 +194,7 @@ def line_drivers(coefs: pd.DataFrame, kind: str, scarcity: dict, base_bp: float,
     d = daily.sort_values("date").reset_index(drop=True)
     turns = d[(d["month_end"] == 1) & (d["year_end"] == 0)]
     past = pd.DataFrame({"is_qe": turns["quarter_end"].astype(float),
-                         "rrp_bn_lag1": turns["rrp_bn_lag1"], "tga_bn_lag1": turns["tga_bn_lag1"],
+                         "rrp_bn_lag1": turns["rrp_bn_lag1"], "tga_bn_lag1": d["tga_bn_lag1"].shift(1).loc[turns.index],
                          "base_bp": turns["base_bp"],
                          "last_spread": d["spread_hi_bp"].shift(1).loc[turns.index]})
     x = {"is_qe": float(kind == "quarter-end"), "base_bp": base_bp, **scarcity}

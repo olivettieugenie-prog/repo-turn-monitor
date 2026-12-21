@@ -18,6 +18,7 @@ import analogs as an  # noqa: E402
 import turn_quantiles as tq  # noqa: E402
 
 DAILY = pd.read_csv(ROOT / "data" / "processed" / "daily.csv", parse_dates=["date"])
+PUB = tq.as_published(DAILY)   # TGA as published when a forecast is issued
 
 
 class TestTurnQuantiles(unittest.TestCase):
@@ -47,35 +48,37 @@ class TestTurnQuantiles(unittest.TestCase):
 
 class TestHorizonCalibration(unittest.TestCase):
     def test_horizon_state_is_known_on_the_forecast_date(self):
-        t = tq.turn_days(DAILY)
-        d = DAILY.sort_values("date").reset_index(drop=True)
+        t = tq.turn_days(PUB)
+        d = PUB
         for h in tq.HORIZONS:
-            pool = tq.horizon_turns(t, DAILY, h)
+            pool = tq.horizon_turns(t, PUB, h)
             r = pool.iloc[30]
             src = d.iloc[int(r["row"]) - h + 1]
             np.testing.assert_allclose(r[tq.STATE].astype(float), src[tq.STATE].astype(float))
-            # those features use data up to the forecast date only
+            # those features use data up to the forecast date only, and the
+            # TGA balance is one published before the forecast is issued
             self.assertLess(pd.Timestamp(src["rrp_lag1_date"]), pd.Timestamp(src["date"]))
+            self.assertLess(pd.Timestamp(src["tga_lag1_date"]), pd.Timestamp(r["made_date"]))
             self.assertEqual(r["made_date"], d.at[int(r["row"]) - h, "date"])
 
     def test_last_spread_is_the_print_on_the_forecast_date(self):
-        t = tq.turn_days(DAILY)
+        t = tq.turn_days(PUB)
         spread = DAILY.set_index("date")["spread_hi_bp"]
         for h in tq.HORIZONS:
-            pool = tq.horizon_turns(t, DAILY, h)
+            pool = tq.horizon_turns(t, PUB, h)
             self.assertTrue((pool["made_date"] < pool["date"]).all())
             self.assertTrue(np.allclose(pool["last_spread"],
                                         spread.loc[pool["made_date"]].to_numpy()))
 
-    def test_one_day_fit_alone_uses_last_spread(self):
+    def test_last_spread_only_where_the_deployed_spec_has_it(self):
         coefs = pd.read_csv(ROOT / "data" / "processed" / "turn_quantile_coefs_horizon.csv")
-        by_h = coefs.groupby("horizon")["last_spread"].apply(lambda s: bool((s != 0).any()))
-        self.assertTrue(by_h[1])
-        self.assertFalse(by_h.drop(1).any())
+        for h, g in coefs.groupby("horizon"):
+            uses = bool((g["last_spread"] != 0).any())
+            self.assertEqual(uses, g["spec"].iloc[0] == "+ last spread", h)
 
     def test_calibration_ignores_turns_not_yet_printed(self):
-        t = tq.turn_days(DAILY)
-        fc = tq.walk_forward_horizon(tq.horizon_turns(t, DAILY, 10), 10)
+        t = tq.turn_days(PUB)
+        fc = tq.walk_forward_horizon(tq.horizon_turns(t, PUB, 10), 10, tq.FEATURES)
         a = tq.calibrate(fc)
         cut = fc["date"].iloc[25]
         bumped = fc.copy()
@@ -117,8 +120,8 @@ if __name__ == "__main__":
 class TestNaiveBenchmarks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.t = tq.turn_days(DAILY)
-        cls.hz = tq.walk_forward_horizon(tq.horizon_turns(cls.t, DAILY, 5), 5)
+        cls.t = tq.turn_days(PUB)
+        cls.hz = tq.walk_forward_horizon(tq.horizon_turns(cls.t, PUB, 5), 5, tq.FEATURES)
 
     def test_naive_is_the_spread_on_the_forecast_date(self):
         nz = tq.add_naive(self.hz, DAILY, self.t)
