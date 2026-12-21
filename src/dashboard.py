@@ -32,7 +32,9 @@ def css_vars(c: dict) -> str:
     Up is the palette's blue and down its red: both read at 4.5:1 or more as
     text on the page and tile backgrounds in light and dark."""
     return (f":root{{--ink:{c['ink']};--muted:{c['muted']};--grid:{c['grid']};"
-            f"--surface:{c['surface']};--bg:{c['bg']};--up:{c['blue']};--down:{c['red']};}}")
+            f"--surface:{c['surface']};--bg:{c['bg']};--up:{c['blue']};--down:{c['red']};"
+            f"--tint:{c.get('tint', c['surface'])};--teal:{c.get('teal', c['blue'])};"
+            f"--amber:{c.get('amber', c['orange'])};--red:{c['red']};}}")
 
 
 def stylesheet(c: dict) -> str:
@@ -224,3 +226,31 @@ def later_turns_html(cards: list[dict], max_days: int, lang: str) -> str:
                      + html.escape(f'{d.day} {s["months"][d.month - 1]} · {s["turn_" + c["kind"]]}'))
     lead = html.escape(s["later_turns"].format(max=max_days))
     return f'<p class="later-turns">{lead} {" · ".join(items)}</p>'
+
+
+# ------------------------------------------------------------ model chips
+def model_chips_html(chips: list[tuple[str, str, str]], foot: str) -> str:
+    """Each model's value for the next print, one chip per model with the
+    model's chart colour as a small swatch, then a muted footer line."""
+    items = "".join(
+        f'<span class="mchip"><span class="sw" style="--c:{c}"></span>'
+        f'<span class="mname">{html.escape(name)}</span><span class="mval">{html.escape(v)}</span></span>'
+        for name, c, v in chips)
+    return f'<div class="mchips">{items}</div><p class="mfoot">{html.escape(foot)}</p>'
+
+
+def best_rows_html(rows: list[dict], heads: list[str], chip: str) -> str:
+    """The which-model-did-best table: a colour swatch per model, the best
+    row tinted and marked with a chip, numbers right-aligned."""
+    th = "".join(f"<th>{html.escape(h)}</th>" for h in heads)
+    body = []
+    for r in rows:
+        badge = f' <span class="best-chip">{html.escape(chip)}</span>' if r["best"] else ""
+        gcls = "up" if str(r["gain"]).startswith("+") else ""
+        body.append(
+            f'<tr class="{"best" if r["best"] else ""}">'
+            f'<td><span class="sw" style="--c:{r["colour"]}"></span>{html.escape(r["name"])}{badge}</td>'
+            f'<td>{html.escape(r["mae"])}</td><td>{html.escape(r["bias"])}</td>'
+            f'<td>{html.escape(r["worst"])}</td><td>{html.escape(r["closest"])}</td>'
+            f'<td class="{gcls}">{html.escape(r["gain"])}</td></tr>')
+    return f'<table class="best-table"><thead><tr>{th}</tr></thead><tbody>{"".join(body)}</tbody></table>'

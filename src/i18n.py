@@ -1938,6 +1938,122 @@ FR.update({
                "des jours où chacun était le plus près du SOFR publié, égalités partagées."),
     "trk_log": "Chaque jour, une ligne par cible ({n} jours)",
 })
+EN.update({
+    "purpose": ("For a repo trader: where SOFR prints next, and how high it can spike at the "
+                "next month-end. Three models forecast the same rate; the table shows which "
+                "did best."),
+    "sub_forecast": "Forecast",
+    "sub_perf": "Performance",
+    "ans_range": "80% range {lo}–{hi}%",
+    "ans_passed": "Published already; scored at the next run.",
+    "ans_turn_label": "Next turn · {kind} · {date} · {days} days",
+    "ans_turn_cap": "90% line: SOFR stayed under it on {cov}% of past turns.",
+    "ans_ye": "No model for year-ends: range from the last three, on today's level.",
+    "race_title": "SOFR forecast by each model against the print",
+    "race_pick": "Models",
+    "race_series": "series",
+    "race_today": "last print",
+    "race_cap": ("Last 20 days scored, then tomorrow and our model's path ahead (dashed). "
+                 "Turn days are on the forward calendar below."),
+    "best_title": "Which model did best",
+    "best_chip": "best",
+})
+FR.update({
+    "purpose": ("Pour un trader repo : où le SOFR sera publié demain, et jusqu'où il peut monter "
+                "à la prochaine fin de mois. Trois modèles prévoient le même taux ; le tableau "
+                "montre lequel a fait le mieux."),
+    "sub_forecast": "Prévision",
+    "sub_perf": "Performance",
+    "ans_range": "fourchette à 80 % {lo}–{hi} %",
+    "ans_passed": "Déjà publié ; noté au prochain calcul.",
+    "ans_turn_label": "Prochaine échéance · {kind} · {date} · {days} jours",
+    "ans_turn_cap": "Ligne à 90 % : le SOFR est resté dessous sur {cov} % des échéances passées.",
+    "ans_ye": "Pas de modèle pour les fins d'année : fourchette des trois dernières, au niveau du jour.",
+    "race_title": "SOFR prévu par chaque modèle face au SOFR publié",
+    "race_pick": "Modèles",
+    "race_series": "série",
+    "race_today": "dernière publication",
+    "race_cap": ("Les 20 derniers jours notés, puis demain et le chemin de notre modèle "
+                 "(pointillés). Les fins de mois sont sur le calendrier plus bas."),
+    "best_title": "Quel modèle a fait le mieux",
+    "best_chip": "meilleur",
+})
+# Labels from the independent review (21 Dec 2026).
+EN.update({
+    "trk_k_mae": "Mean absolute error of the SOFR shown, bp",
+    "hz_mae": "mean absolute error, bp",
+    "lb_mae": "mean absolute error, bp",
+    "calc_quote": "Term repo quote, % (default is an illustration: today's level)",
+    "calc_p90": "All-days-high scenario",
+    "calc_be_p90": "All-days-high minus quote",
+    "calc_note_short": (
+        "{n} calendar days, {k} settlement days, {t} turns; act/360. The all-days-high "
+        "scenario puts every day at its own 90th percentile at once: a stress case, not "
+        "the 90th percentile of the total cost."
+    ),
+    "calc_priced": "Priced: {p} of {n} calendar days. The year-end's {d} days are left out.",
+    "strip_rrp": "ON RRP usage, $bn",
+    "strip_tga": "TGA, $bn",
+    "strip_srf_take": "SRF take-up, $bn",
+    "strip_bn": "$bn vs prior day",
+    "card_days": "in {d} settlement days",
+    "ans_turn_label": "Next turn · {kind} · {date} · in {days} settlement days",
+    "later_turns": "Later turns, beyond the {max} settlement days the turn model is tested on:",
+    "hero_ye_cap": (
+        "No model for year-ends. The last {n3} year-ends printed {last3} bp over their own "
+        "60-day median. Added to today's level, that gives {lo}–{hi}% SOFR. All {n} past "
+        "year-ends on the same basis: {allo}–{alhi}%."
+    ),
+    "ans_stale_label": "Next print · no current forecast",
+    "ans_stale_value": "Awaiting run",
+    "ans_stale_cap": ("The last forecast was for {date}. That SOFR is out ({when}, New York), so "
+                      "the forecast is no longer current. It is scored at the next run, due {due}."),
+    "ans_last": "Last forecast, for {date}",
+})
+FR.update({
+    "trk_k_mae": "Erreur absolue moyenne du SOFR affiché, pb",
+    "hz_mae": "erreur absolue moyenne, pb",
+    "lb_mae": "erreur absolue moyenne, pb",
+    "calc_quote": "Cotation de pension à terme, % (valeur par défaut indicative : niveau du jour)",
+    "calc_p90": "Scénario tous les jours hauts",
+    "calc_be_p90": "Tous les jours hauts moins la cotation",
+    "calc_note_short": (
+        "{n} jours calendaires, {k} jours de règlement, {t} échéances ; exact/360. Le scénario "
+        "tous les jours hauts place chaque jour à son 90e centile en même temps : un stress, "
+        "pas le 90e centile du coût total."
+    ),
+    "calc_priced": "Prix calculé sur {p} des {n} jours calendaires. Les {d} jours de la fin d'année sont exclus.",
+    "strip_rrp": "Recours ON RRP, Md$",
+    "strip_tga": "TGA, Md$",
+    "strip_srf_take": "Recours SRF, Md$",
+    "strip_bn": "Md$ vs veille",
+    "card_days": "dans {d} jours de règlement",
+    "ans_turn_label": "Prochaine échéance · {kind} · {date} · dans {days} jours de règlement",
+    "later_turns": "Échéances suivantes, au-delà des {max} jours de règlement testés :",
+    "hero_ye_cap": (
+        "Pas de modèle pour les fins d'année. Les {n3} dernières ont été publiées à {last3} pb "
+        "au-dessus de leur médiane 60 jours. Ajouté au niveau du jour : SOFR {lo}–{hi} %. Les "
+        "{n} fins d'année passées sur la même base : {allo}–{alhi} %."
+    ),
+    "ans_stale_label": "Prochaine publication · pas de prévision en cours",
+    "ans_stale_value": "Calcul attendu",
+    "ans_stale_cap": ("La dernière prévision portait sur le {date}. Ce SOFR est publié ({when}, "
+                      "New York) : la prévision n'est plus d'actualité. Elle sera notée au "
+                      "prochain calcul, prévu le {due}."),
+    "ans_last": "Dernière prévision, pour le {date}",
+})
+EN.update({"race_turn": "next turn range",
+           "race_cap2": ("Last 20 scored days, then tomorrow and our model's path ahead (dashed). "
+                         "Red bar: the next turn's range (median to 90% line; for a year-end, the "
+                         "last three year-ends on today's level).")})
+FR.update({"race_turn": "fourchette de la prochaine échéance",
+           "race_cap2": ("Les 20 derniers jours notés, puis demain et le chemin de notre modèle "
+                         "(pointillés). Barre rouge : fourchette de la prochaine échéance (médiane "
+                         "à ligne à 90 % ; pour une fin d'année, les trois dernières au niveau du jour).")})
+EN.update({"ans_turn_label2": "Next turn · {kind} · {date}"})
+FR.update({"ans_turn_label2": "Prochaine échéance · {kind} · {date}"})
+EN.update({"calc_ye_be2": "With the year-end's {d} days included, the quote breaks even if SOFR prints at {lvl}% over the year-end."})
+FR.update({"calc_ye_be2": "En incluant les {d} jours de fin d'année, la cotation est à l'équilibre si le SOFR est publié à {lvl} % sur la fin d'année."})
 
 STRINGS: dict[str, dict[str, object]] = {
     "en": EN,

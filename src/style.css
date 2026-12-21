@@ -204,3 +204,45 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
 /* Track record: the error column shaded by size, as on the reference site's
    tables, and the comparison table's best row. */
 .st-key-hz_panel h3 { margin-bottom: 0.4rem !important; }
+
+/* Purpose line under the title: what the app is for, in one sentence. */
+.purpose { margin: 0.2rem 0 0.1rem; font-size: 15px; line-height: 1.45; color: var(--ink); max-width: 62rem; }
+
+/* Answer cards: the next print on a light tint of the accent, as the
+   reference site's forecast card; the next turn on the surface. */
+.st-key-ans_print { background: var(--tint) !important; border-color: var(--up) !important; border-radius: 10px; }
+.st-key-ans_turn, .st-key-race_panel, .st-key-best_panel { background: var(--surface); border-radius: 10px; }
+.st-key-ans_print [data-testid="stMetricValue"],
+.st-key-ans_print [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
+  font-size: 2.8rem; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; color: var(--up);
+}
+.st-key-ans_turn [data-testid="stMetricValue"],
+.st-key-ans_turn [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
+  font-size: 2.1rem; font-weight: 300; letter-spacing: -0.02em; line-height: 1.1; color: var(--red);
+}
+.mchips { display: flex; flex-direction: column; gap: 0.25rem; margin: 0.3rem 0 0.1rem; }
+.mchip { display: grid; grid-template-columns: 0.9rem 1fr auto; align-items: center; font-size: 13px; color: var(--ink); }
+.mchip .mval { font-weight: 600; font-variant-numeric: tabular-nums; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; background: var(--c); margin-right: 0.45rem; vertical-align: -0.05rem; }
+.mfoot { margin: 0.3rem 0 0; font-size: 12px; color: var(--muted); }
+
+/* Race chart in a well, as the other charts. */
+.st-key-race_panel [data-testid="stVegaLiteChart"] {
+  background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 0.5rem 0.4rem 0.2rem;
+}
+
+/* Which model did best: the best row tinted, with a chip. */
+.best-table { width: 100%; border-collapse: collapse; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+.best-table th { text-align: right; font-weight: 500; font-size: 12px; color: var(--muted); padding: 0.35rem 0.6rem; border-bottom: 1px solid var(--grid); }
+.best-table td { text-align: right; padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--grid); color: var(--ink); }
+.best-table th:first-child, .best-table td:first-child { text-align: left; }
+.best-table tr.best td { background: var(--tint); font-weight: 600; }
+.best-chip { margin-left: 0.4rem; padding: 0.05rem 0.4rem; border-radius: 4px; font-size: 10.5px; font-weight: 700;
+  letter-spacing: 0.03em; text-transform: uppercase; color: var(--surface); background: var(--teal); }
+.mlast { margin: 0.4rem 0 0; font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+.st-key-race_panel h3 { margin-bottom: 0.4rem !important; }
+.st-key-race_panel [data-testid="stButtonGroup"] { margin-top: 0.2rem; }
+.st-key-ans_stale [data-testid="stMetricValue"],
+.st-key-ans_stale [data-testid="stMetricValue"] [data-testid="stMarkdownContainer"] p {
+  font-size: 1.7rem !important; font-weight: 400 !important; color: var(--ink) !important;
+}

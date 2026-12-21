@@ -33,6 +33,7 @@ Run locally:  streamlit run app.py
 """
 from __future__ import annotations
 
+import html
 import os
 import sys
 from pathlib import Path
@@ -365,14 +366,26 @@ def forward_panel() -> None:
                 tq[["h", "q50", "q90", "q95", "hz"]].rename(columns={"hz": "turn_horizon"})
                 if len(tq) else pd.DataFrame(columns=["h"]), on="h", how="left")
 
+        # One reference on the page: SOFR in percent. Everything above is in
+        # bp against the top of the range; the top itself is the grey line.
+        TH = STATE.target_hi
+        pct = lambda v: TH + v / 100  # noqa: E731
+        f["y"] = pct(f["y"])
+        f["y_s"] = fmt_col(f["y"], 3) + "\u00a0%"
+        f["real"] = pct(f["real"])
+        if len(tq):
+            for c in ("q50", "q90", "q95"):
+                tq[c] = pct(tq[c])
+            tq["q_s"] = [" / ".join(n(r[c], 3) for c in ("q50", "q90", "q95")) + "\u00a0%"
+                         for _, r in tq.iterrows()]
         order = f["lab"].tolist()
         x = alt.X("lab:N", sort=order, title=None,
                   axis=alt.Axis(labelAngle=0, labelOverlap="parity", labelPadding=6))
-        y = alt.Y("y:Q", title=T["fwd_y_top"])
+        y = alt.Y("y:Q", title=T["lc_y"], scale=alt.Scale(zero=False, nice=True))
         col = alt.Color("cat:N", title=None, legend=None,
                         scale=alt.Scale(domain=[T["fwd_ctx"], T["fwd_turnq"]], range=[MUTED, RED]))
         tt_ctx = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("h:Q", title=T["tt_h"]),
-                  alt.Tooltip("y_s:N", title=T["fwd_y_top"]), alt.Tooltip("cat:N", title=T["tt_status"])]
+                  alt.Tooltip("y_s:N", title=T["lc_y"]), alt.Tooltip("cat:N", title=T["tt_status"])]
         ctx = f[f["kind"] == ""]
         line = (alt.Chart(ctx).mark_line(strokeWidth=1.5, strokeDash=[4, 3], color=MUTED)
                 .encode(x=x, y=y, opacity=alt.value(0.7)))
@@ -412,10 +425,10 @@ def forward_panel() -> None:
         ye_med = None
         if len(ye):
             last3 = roll_cost.year_end_history(daily)["premium_bp"].dropna().iloc[-3:] + STATE.base_bp
-            ye_med = float(last3.median())
+            ye_med = float(pct(last3.median()))
             ye["y"] = ye_med
-            ye["q_s"] = (n(last3.median(), 0, sign=True) + " (" + n(last3.min(), 0, sign=True)
-                         + " / " + n(last3.max(), 0, sign=True) + ")")
+            ye["q_s"] = (n(pct(last3.median()), 2) + " % (" + n(pct(last3.min()), 2)
+                         + " / " + n(pct(last3.max()), 2) + " %)")
             tt_ye = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("h:Q", title=T["tt_h"]),
                      alt.Tooltip("q_s:N", title=T["fwd_ye_tt"])]
             layers = layers + (alt.Chart(ye).mark_point(shape="diamond", size=90, filled=False,
@@ -429,13 +442,13 @@ def forward_panel() -> None:
         # site's "market" line.
         printed = f.dropna(subset=["real"])
         if len(printed):
-            printed = printed.assign(real_s=fmt_col(printed["real"], 1, sign=True))
+            printed = printed.assign(real_s=fmt_col(printed["real"], 3))
             tt_real = [alt.Tooltip("date_s:N", title=T["tt_date"]),
                        alt.Tooltip("real_s:N", title=T["fwd_printed"])]
             layers = layers + (alt.Chart(printed).mark_line(strokeWidth=2, color=INK, point=True)
                                .encode(x=x, y="real:Q", tooltip=tt_real))
             legend.append((T["fwd_printed"], INK, "line"))
-        top = alt.Chart(pd.DataFrame({"y": [0]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
+        top = alt.Chart(pd.DataFrame({"y": [TH]})).mark_rule(color=MUTED, strokeWidth=1).encode(y="y:Q")
         st.html(dashboard.legend_html(legend, T["fwd_title"]))
         st.altair_chart(style((top + layers).properties(height=330)), width="stretch")
 
@@ -696,22 +709,8 @@ def track_panel() -> None:
                 days=", ".join(desk.long_date(x, LANG) for x in tm["missing"]))
         a4.caption(cap4)
 
-        level_chart(s)
-        bench = desk.level_benchmarks(s)
-        if len(bench):
-            names = {"model": T["lb_model"], "ar1": "AR(1)", "naive": T["lb_naive"]}
-            bview = pd.DataFrame({
-                T["lb_name"]: bench["model"].map(names),
-                T["lb_mae"]: fmt_col(bench["mae_bp"], 2),
-                T["lb_bias"]: fmt_col(bench["bias_bp"], 2, sign=True),
-                T["lb_worst"]: fmt_col(bench["worst_bp"], 1),
-                T["lb_best"]: fmt_col(100 * bench["closest_share"], 0) + "\u00a0%",
-                T["lb_gain"]: [("–" if g != g else n(100 * g, 0, sign=True) + "\u00a0%")
-                               for g in bench["gain_vs_naive"]],
-            })
-            show_table("dl_level_bench", bview, bench, signed=[T["lb_gain"]])
-            st.caption(T["lb_cap"].format(n=int(bench["n"].iloc[0])))
-
+        # The chart and the model table sit on the Forecast tab (race_panel,
+        # best_table); this tab keeps the scores and the daily log.
         v = s.sort_values("target_date", ascending=False)
         view = pd.DataFrame({
             T["tr_target"]: date_col(v["target_date"]),
@@ -1050,8 +1049,8 @@ def year_end_block(res: dict) -> None:
     """In the calculator, a window with a year-end: the break-even print and
     a note that the figures price the rest. The history table is in Research."""
     if "ye_breakeven_bp" in res:
-        st.caption(T["calc_ye_be"].format(d=res["ye_days"],
-                                          be=n(res["ye_breakeven_bp"], 0, sign=True)))
+        st.caption(T["calc_ye_be2"].format(d=res["ye_days"],
+                                           lvl=n(STATE.target_hi + res["ye_breakeven_bp"] / 100, 2)))
     if "central_pct" in res:
         st.caption(T["calc_ye_rest"])
 
@@ -1064,8 +1063,7 @@ def calc_panel() -> None:
     full width and reads as question then answer."""
     first = max(STATE.anchor_date, today())
     first = first if market_calendar.is_business_day(first) else market_calendar.next_business_day(first)
-    with st.container(border=True, key="calc_panel"):
-        st.subheader(T["calc_title"], anchor="term-roll")
+    with st.container(border=False, key="calc_panel"):
         st.caption(T["calc_benchmark"])
         fmt = "DD/MM/YYYY" if LANG == "fr" else "YYYY/MM/DD"
         left, right = st.columns([1, 1.15], gap="large")
@@ -1093,6 +1091,9 @@ def calc_panel() -> None:
                     dates=", ".join(desk.long_date(x, LANG) for x in res["untested"])))
             if res["year_end"] and not res["fomc"] and not res["too_early"] \
                     and not res.get("untested"):
+                if "ye_days" in res:
+                    st.markdown(T["calc_priced"].format(p=res["n_days"] - res["ye_days"],
+                                                        n=res["n_days"], d=res["ye_days"]))
                 year_end_block(res)
             if "central_pct" not in res:
                 return
@@ -1115,18 +1116,276 @@ def calc_panel() -> None:
 # Three pages, each rendering only its own content: st.navigation runs one
 # page function per visit, so the
 # Forecast page does not compute the backtest charts and vice versa.
+# ------------------------------------------------------ simpler Forecast page
+# Third pass after the reference site (21 Dec 2026): the D+1 page's shape.
+# Purpose line, two answers, one chart where each model has its own colour
+# against the print and runs on into the days ahead, and the table of which
+# model did best. Track record is a tab of the same page.
+AMBER, TEAL = C.get("amber", ORANGE), C.get("teal", BLUE)
+MODELS = {"model": BLUE, "ar1": AMBER, "naive": MUTED}
+
+
+def model_names() -> dict:
+    return {"model": T["lb_model"], "ar1": "AR(1)", "naive": T["lb_naive"]}
+
+
+def answer_cards() -> None:
+    """Tomorrow's SOFR with each model's value as a chip, then the next
+    turn. Long explanations move into the help tooltips."""
+    names = model_names()
+    with st.container(border=True, key="ans_print"):
+        if LIVE_ROW is None:
+            st.caption(T["desk_none"])
+        else:
+            r = LIVE_ROW
+            ar1 = r["implied_sofr_pct"] + (r["ar1_bp"] - r["forecast_bp"]) / 100
+            naive = r.get("naive_sofr_pct")
+            target = desk.long_date(r["target_date"], LANG)
+            # Once SOFR for the target is out (8:00 a.m. ET the next business
+            # day), the forecast is history: the headline says so instead of
+            # showing an expired number (independent review, 21 Dec 2026).
+            stale = not os.environ.get("REPO_TODAY") and \
+                pd.Timestamp.now(tz="UTC") >= desk.print_time_utc(r["target_date"])
+            if stale:
+                with st.container(key="ans_stale"):
+                    st.metric(T["ans_stale_label"], T["ans_stale_value"])
+                st.caption(T["ans_stale_cap"].format(
+                    date=target,
+                    when=desk.run_time_et(str(desk.print_time_utc(r["target_date"])), LANG),
+                    due=desk.run_time_et(desk.next_run_utc(r["run_time_utc"]), LANG)))
+                st.html(f'<p class="mlast">{html.escape(T["ans_last"].format(date=target))}</p>')
+            else:
+                st.metric(T["hero_print_label"].format(date=target),
+                          f"{n(r['implied_sofr_pct'], 2)}\u00a0%",
+                          help=T["hero_print_cap"].format(dev=n(r["forecast_bp"], 1, sign=True),
+                                                          lo=n(r["implied_sofr_lo_pct"], 2),
+                                                          hi=n(r["implied_sofr_hi_pct"], 2)))
+            chips = [("model", r["implied_sofr_pct"]), ("ar1", ar1)]
+            if naive is not None and naive == naive:
+                chips.append(("naive", naive))
+            st.html(dashboard.model_chips_html(
+                [(names[k], MODELS[k], n(v, 3) + "\u00a0%") for k, v in chips],
+                T["ans_range"].format(lo=n(r["implied_sofr_lo_pct"], 2),
+                                      hi=n(r["implied_sofr_hi_pct"], 2))))
+    turns = roll_cost.upcoming_turns(today(), turns_until(today()))
+    if not turns:
+        return
+    with st.container(border=True, key="ans_turn"):
+        d0, k0 = turns[0]
+        left = roll_cost.days_until(STATE, d0)
+        label = T["ans_turn_label2"].format(kind=T[f"turn_{k0}"], date=desk.long_date(d0, LANG))
+        if k0 == "year-end":
+            # One reference for the year-end everywhere on this page: SOFR in
+            # percent, built as today's level (top of range plus 60-day median)
+            # plus each past year-end's premium over its own median.
+            prem = roll_cost.year_end_history(daily)["premium_bp"].dropna()
+            last3 = prem.iloc[-3:]
+            lvl = lambda bp: STATE.target_hi + (STATE.base_bp + bp) / 100  # noqa: E731
+            sep = "; " if LANG == "fr" else ", "
+            st.metric(label, f"{n(lvl(last3.min()), 2)}–{n(lvl(last3.max()), 2)}\u00a0%",
+                      help=T["hero_ye_cap"].format(
+                          n3=len(last3), last3=sep.join(n(v, 0, sign=True) for v in last3),
+                          lo=n(lvl(last3.min()), 2), hi=n(lvl(last3.max()), 2), n=len(prem),
+                          allo=n(lvl(prem.min()), 2), alhi=n(lvl(prem.max()), 2)))
+            st.caption(T["ans_ye"])
+        elif not roll_cost.tested(left):
+            st.metric(label, T["outside_tested"],
+                      help=T["outside_tested_cap"].format(max=roll_cost.MAX_TESTED_DAYS))
+        else:
+            q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
+            sc = TSCORE.loc[(k0, q["horizon"])]
+            st.metric(label, f"{n(STATE.target_hi + q['q90'] / 100, 2)}\u00a0%",
+                      help=T["hero_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0),
+                                                     kinds=T[f"turns_{k0}"],
+                                                     q50=n(q["q50"], 1, sign=True)))
+            st.caption(T["ans_turn_cap"].format(cov=n(100 * sc["cover_q90"], 0)))
+        st.html(f'<p class="mlast">{html.escape(T["card_days"].format(d=left))}</p>')
+
+
+def race_frame(last_n: int = 20) -> pd.DataFrame:
+    """Long table for the race chart: one row per day and series, in SOFR %.
+    Past days: each model's forecast and the print. Tomorrow: each model.
+    Beyond: our model's path, as the forward file gives it."""
+    rows = []
+    if LIVE is not None:
+        s = desk.level_scorecard(with_naive(LIVE.dropna(subset=["realised_bp"])), daily)["frame"]
+        s = s.sort_values("target_date").tail(last_n)
+        for _, r in s.iterrows():
+            d = pd.Timestamp(r["target_date"])
+            rows += [{"date": d, "series": "print", "v": r["realised_sofr_pct"], "part": "past"},
+                     {"date": d, "series": "model", "v": r["implied_sofr_pct"], "part": "past",
+                      "lo": r["implied_sofr_lo_pct"], "hi": r["implied_sofr_hi_pct"]},
+                     {"date": d, "series": "ar1", "part": "past",
+                      "v": r["implied_sofr_pct"] + (r["ar1_bp"] - r["forecast_bp"]) / 100},
+                     {"date": d, "series": "naive", "v": r["naive_sofr"], "part": "past"}]
+    if LIVE_ROW is not None:
+        r = LIVE_ROW
+        d = pd.Timestamp(r["target_date"])
+        rows += [{"date": d, "series": "model", "v": r["implied_sofr_pct"], "part": "next",
+                  "lo": r["implied_sofr_lo_pct"], "hi": r["implied_sofr_hi_pct"]},
+                 {"date": d, "series": "ar1", "part": "next",
+                  "v": r["implied_sofr_pct"] + (r["ar1_bp"] - r["forecast_bp"]) / 100}]
+        if pd.notna(r.get("naive_sofr_pct")):
+            rows.append({"date": d, "series": "naive", "v": r["naive_sofr_pct"], "part": "next"})
+    if FWD is not None:
+        f = FWD[FWD["h"] <= CONTEXT_DAYS * 2]
+        f = f[f["kind"].fillna("") == ""]
+        for _, r in f.iterrows():
+            if pd.notna(r.get("implied_sofr_pct")) and (LIVE_ROW is None or
+                                                        r["date"] > pd.Timestamp(LIVE_ROW["target_date"])):
+                rows.append({"date": pd.Timestamp(r["date"]), "series": "model", "v": r["implied_sofr_pct"],
+                             "part": "path"})
+    out = pd.DataFrame(rows, columns=["date", "series", "v", "part", "lo", "hi"])
+    return out.dropna(subset=["v"])
+
+
+def next_turn_range() -> dict | None:
+    """The next turn as a range in SOFR %, for the race chart: the median to
+    the 90% line from the turn model, or for a year-end the last three
+    year-ends' premiums on today's level. None beyond the tested horizon."""
+    turns = roll_cost.upcoming_turns(today(), turns_until(today()))
+    if not turns:
+        return None
+    d0, k0 = turns[0]
+    left = roll_cost.days_until(STATE, d0)
+    lvl = lambda bp: STATE.target_hi + (STATE.base_bp + bp) / 100  # noqa: E731
+    if k0 == "year-end":
+        last3 = roll_cost.year_end_history(daily)["premium_bp"].dropna().iloc[-3:]
+        lo, hi = lvl(last3.min()), lvl(last3.max())
+    elif roll_cost.tested(left):
+        q = roll_cost.turn_quantiles(COEFS, k0, STATE.scarcity, STATE.base_bp, left, POLICY)
+        lo, hi = STATE.target_hi + q["q50"] / 100, STATE.target_hi + q["q90"] / 100
+    else:
+        return None
+    mark = {"month-end": "M", "quarter-end": "Q", "year-end": "Y"}[k0]
+    return {"date": pd.Timestamp(d0), "lo": lo, "hi": hi, "mark": mark,
+            "date_s": desk.long_date(d0, LANG),
+            "label": f"{T['turn_' + k0]}: {n(lo, 2)}–{n(hi, 2)}\u00a0%"}
+
+
+def race_panel() -> None:
+    """One chart: the print in ink, each model in its own colour, a rule at
+    today, and the next turn's 90% line to the right. Chips above switch a
+    model on or off, as the reference site's model picker."""
+    names = model_names()
+    with st.container(border=True, key="race_panel"):
+        st.subheader(T["race_title"], anchor="race")
+        pick = st.pills(T["race_pick"], list(MODELS), default=list(MODELS), selection_mode="multi",
+                        format_func=names.get, key="race_pick", label_visibility="collapsed")
+        df = race_frame()
+        if df.empty:
+            st.info(T["desk_none"])
+            return
+        df["name"] = df["series"].map({**names, "print": T["lc_print"]})
+        df["date_s"] = date_col(df["date"])
+        df["v_s"] = fmt_col(df["v"], 3) + "\u00a0%"
+        show = df[df["series"].isin(list(pick or []) + ["print"])]
+        x = alt.X("date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0,
+                                                       labelOverlap="greedy", tickCount="day"))
+        ysc = alt.Scale(zero=False, nice=True)
+        y = alt.Y("v:Q", title=T["lc_y"], scale=ysc)
+        dom = [names[k] for k in MODELS] + [T["lc_print"]]
+        rng = [MODELS[k] for k in MODELS] + [INK]
+        col = alt.Color("name:N", scale=alt.Scale(domain=dom, range=rng), legend=None)
+        tt = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("name:N", title=T["race_series"]),
+              alt.Tooltip("v_s:N", title=T["lc_y"])]
+        layers = []
+        band = show[(show["series"] == "model") & show["lo"].notna()] if "lo" in show else show.iloc[:0]
+        if len(band):
+            layers.append(alt.Chart(band).mark_area(color=BLUE, opacity=0.10)
+                          .encode(x=x, y=alt.Y("lo:Q", scale=ysc, title=T["lc_y"]), y2="hi:Q"))
+        past = show[show["part"].isin(["past", "next"])]
+        for k in [k for k in MODELS if k in (pick or [])]:
+            one = past[past["series"] == k]
+            dash = [4, 3] if k == "naive" else [1, 0]
+            layers.append(alt.Chart(one).mark_line(strokeWidth=2 if k == "model" else 1.6,
+                                                   strokeDash=dash, color=MODELS[k],
+                                                   point=alt.OverlayMarkDef(size=22, filled=True))
+                          .encode(x=x, y=y, tooltip=tt))
+        path = show[(show["series"] == "model") & show["part"].isin(["next", "path"])]
+        if "model" in (pick or []) and len(path) > 1:
+            layers.append(alt.Chart(path).mark_line(strokeWidth=2, strokeDash=[5, 3], color=BLUE,
+                                                    point=alt.OverlayMarkDef(size=18, filled=False))
+                          .encode(x=x, y=y, tooltip=tt))
+        pr = show[show["series"] == "print"]
+        layers.append(alt.Chart(pr).mark_line(strokeWidth=2.6, color=INK,
+                                              point=alt.OverlayMarkDef(size=30, filled=True))
+                      .encode(x=x, y=y, tooltip=tt))
+        if len(pr):
+            last = pd.DataFrame({"date": [pr["date"].max()], "lab": [T["race_today"]]})
+            layers.append(alt.Chart(last).mark_rule(color=MUTED, strokeDash=[2, 2]).encode(x="date:T"))
+            layers.append(alt.Chart(last).mark_text(align="left", dx=4, dy=-6, color=MUTED, fontSize=11,
+                                                    font=FONT, baseline="top")
+                          .encode(x="date:T", y=alt.value(0), text="lab:N"))
+        nt = next_turn_range()
+        if nt is not None:
+            tdf = pd.DataFrame([nt])
+            tt_t = [alt.Tooltip("date_s:N", title=T["tt_date"]), alt.Tooltip("label:N", title=T["race_turn"])]
+            layers.append(alt.Chart(tdf).mark_rule(color=RED, strokeWidth=7, opacity=0.35)
+                          .encode(x="date:T", y=alt.Y("lo:Q", scale=ysc), y2="hi:Q", tooltip=tt_t))
+            layers.append(alt.Chart(tdf).mark_tick(color=RED, thickness=2, size=16)
+                          .encode(x="date:T", y=alt.Y("hi:Q", scale=ysc), tooltip=tt_t))
+            layers.append(alt.Chart(tdf).mark_text(color=RED, dy=-10, fontSize=11, font=FONT,
+                                                   fontWeight="bold")
+                          .encode(x="date:T", y=alt.Y("hi:Q", scale=ysc), text="mark:N"))
+        legend = [(T["lc_print"], INK, "line")] + \
+            [(names[k], MODELS[k], "dash" if k == "naive" else "line") for k in MODELS if k in (pick or [])]
+        if "model" in (pick or []):
+            legend.append((T["lc_band"], BLUE, "band"))
+        if nt is not None:
+            legend.append((T["race_turn"], RED, "dot"))
+        st.html(dashboard.legend_html(legend, T["race_title"]))
+        st.altair_chart(style(alt.layer(*layers).properties(height=320)), width="stretch")
+        st.caption(T["race_cap2"])
+
+
+def best_table() -> None:
+    """Which model did best on published SOFR since going live: the
+    reference site's model table, best row first and marked."""
+    if LIVE is None:
+        return
+    s = desk.level_scorecard(with_naive(LIVE.dropna(subset=["realised_bp"])), daily)["frame"]
+    bench = desk.level_benchmarks(s)
+    if bench.empty:
+        return
+    names = model_names()
+    with st.container(border=True, key="best_panel"):
+        st.subheader(T["best_title"], anchor="best")
+        win = bench.loc[bench["mae_bp"].idxmin(), "model"]
+        st.html(dashboard.best_rows_html(
+            [{"name": names[r["model"]], "colour": MODELS[r["model"]], "best": r["model"] == win,
+              "mae": n(r["mae_bp"], 2), "bias": n(r["bias_bp"], 2, sign=True),
+              "worst": n(r["worst_bp"], 1), "closest": n(100 * r["closest_share"], 0) + "\u00a0%",
+              "gain": "–" if r["gain_vs_naive"] != r["gain_vs_naive"]
+              else n(100 * r["gain_vs_naive"], 0, sign=True) + "\u00a0%"}
+             for _, r in bench.iterrows()],
+            [T["lb_name"], T["lb_mae"], T["lb_bias"], T["lb_worst"], T["lb_best"], T["lb_gain"]],
+            T["best_chip"]))
+        TABLES["dl_level_bench"] = bench
+        st.caption(T["lb_cap"].format(n=int(bench["n"].iloc[0])))
+
+
 def forecast_page() -> None:
-    """The answer column on the left beside the forward calendar, then the
-    turn cards, the market strip, Next turns and the calculator. On a phone
-    the columns stack in that order."""
+    """Purpose line, then two tabs as on the reference site's D+1 page:
+    Forecast (two answers beside the race chart, which model did best, the
+    term-or-roll calculator folded) and Performance (the Track record page)."""
     run_status()
-    col_hero, col_fwd = st.columns([1, 2.4])
-    with col_hero:
-        hero_column()
-    with col_fwd:
-        forward_panel()
-    turn_cards()
-    calc_panel()
+    st.html(f'<p class="purpose">{T["purpose"]}</p>')
+    tab_f, tab_p = st.tabs([T["sub_forecast"], T["sub_perf"]])
+    with tab_f:
+        col_a, col_c = st.columns([1, 2.4])
+        with col_a:
+            answer_cards()
+        with col_c:
+            race_panel()
+        best_table()
+        with st.expander(T["calc_title"]):
+            calc_panel()
+        with st.expander(T["fwd_title"]):
+            forward_panel()
+            turn_cards()
+    with tab_p:
+        track_page()
 
 
 def track_page() -> None:
@@ -1718,7 +1977,6 @@ def research_page() -> None:
         st.markdown(T["sources"])
 
 PAGES = {"forecast": (forecast_page, "tab_forecast", ":material/show_chart:"),
-         "track": (track_page, "tab_track", ":material/fact_check:"),
          "research": (research_page, "tab_research", ":material/science:")}
 # REPO_PAGE picks the page a session opens on (default: forecast). The value
 # "all" renders every page in one run, for the tests that check the whole app
