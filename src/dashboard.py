@@ -203,3 +203,24 @@ def legend_html(items: list[tuple[str, str, str]], aria: str = "") -> str:
     return f'<div class="legend" role="list" aria-label="{html.escape(aria)}">{"".join(out)}</div>'
 
 
+
+
+# ------------------------------------------------------------ status line
+def status_line_html(text: str, late: bool) -> str:
+    """The header's one status line, led by a dot: filled while the next run
+    is still on time, hollow once it is overdue. The words say which too."""
+    cls = "hdr-status late" if late else "hdr-status"
+    return f'<p class="{cls}"><span class="dot" aria-hidden="true"></span>{html.escape(text)}</p>'
+
+
+def later_turns_html(cards: list[dict], max_days: int, lang: str) -> str:
+    """Turns beyond the tested horizon on one line: badge, date and kind,
+    with the reason the app gives no line for them."""
+    s = STRINGS[lang]
+    items = []
+    for c in cards:
+        d = c["date"]
+        items.append(f'<span class="badge">{html.escape(s["day_badge"].format(d=c["days"]))}</span>'
+                     + html.escape(f'{d.day} {s["months"][d.month - 1]} · {s["turn_" + c["kind"]]}'))
+    lead = html.escape(s["later_turns"].format(max=max_days))
+    return f'<p class="later-turns">{lead} {" · ".join(items)}</p>'

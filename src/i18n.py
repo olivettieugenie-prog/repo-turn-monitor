@@ -1890,6 +1890,55 @@ FR.update({
 })
 
 
+# Third pass after the reference site (21 Dec 2026): Track record chart and
+# benchmark table, later turns line.
+EN.update({
+    "later_turns": "Later turns, beyond the {max}-day tested horizon:",
+    "lc_title": "SOFR forecast against the print",
+    "lc_y": "SOFR, %",
+    "lc_print": "published SOFR",
+    "lc_model": "our forecast",
+    "lc_band": "80% range",
+    "lc_lo": "80% range, low",
+    "lc_hi": "80% range, high",
+    "lc_err": "print minus forecast, bp",
+    "lb_name": "forecast",
+    "lb_model": "our model",
+    "lb_naive": "naive (last SOFR)",
+    "lb_mae": "mean error, bp",
+    "lb_bias": "bias, bp",
+    "lb_worst": "worst miss, bp",
+    "lb_best": "closest on",
+    "lb_gain": "less error than naive",
+    "lb_cap": ("Same {n} days for all three, scored on published SOFR. Bias is print minus "
+               "forecast: positive means the forecast was too low. Closest on: share of days "
+               "each was nearest the print, ties split."),
+    "trk_log": "Every day, one row per target ({n} days)",
+})
+FR.update({
+    "later_turns": "Échéances suivantes, au-delà de l'horizon testé de {max} jours :",
+    "lc_title": "SOFR prévu face au SOFR publié",
+    "lc_y": "SOFR, %",
+    "lc_print": "SOFR publié",
+    "lc_model": "notre prévision",
+    "lc_band": "fourchette à 80 %",
+    "lc_lo": "fourchette à 80 %, bas",
+    "lc_hi": "fourchette à 80 %, haut",
+    "lc_err": "publié moins prévu, pb",
+    "lb_name": "prévision",
+    "lb_model": "notre modèle",
+    "lb_naive": "naïf (dernier SOFR)",
+    "lb_mae": "erreur moyenne, pb",
+    "lb_bias": "biais, pb",
+    "lb_worst": "pire écart, pb",
+    "lb_best": "le plus proche",
+    "lb_gain": "erreur en moins face au naïf",
+    "lb_cap": ("Les mêmes {n} jours pour les trois, notés sur le SOFR publié. Biais : publié "
+               "moins prévu, positif si la prévision était trop basse. Le plus proche : part "
+               "des jours où chacun était le plus près du SOFR publié, égalités partagées."),
+    "trk_log": "Chaque jour, une ligne par cible ({n} jours)",
+})
+
 STRINGS: dict[str, dict[str, object]] = {
     "en": EN,
     "fr": {k: (v if k in ("months", "weekdays") else _apply(v, _fr_typography))

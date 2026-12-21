@@ -180,3 +180,27 @@ h3 { font-size: 1.02rem !important; padding: 0.15rem 0 !important; }
   background: var(--bg); border: 1px solid var(--grid); border-radius: 8px; padding: 0.5rem 0.75rem;
 }
 .st-key-fwd_panel h3 { margin-bottom: 0.35rem !important; }
+
+/* ---------------------------------------------------------------------
+   Third pass after the reference site (21 Dec 2026). Same palette.
+   --------------------------------------------------------------------- */
+
+/* Header status: one line with a dot, filled when the next run is on time,
+   hollow once it is overdue. */
+.hdr-status { margin: 0.15rem 0 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); }
+.hdr-status .dot {
+  display: inline-block; width: 7px; height: 7px; border-radius: 50%;
+  margin-right: 0.45rem; vertical-align: 0.08rem; background: var(--up);
+}
+.hdr-status.late .dot { background: transparent; border: 1.5px solid var(--down); }
+
+/* The Track record link under the hero record line sits flush with the text. */
+.st-key-hero_print [data-testid="stPageLink"] a { padding-left: 0; }
+
+/* Later turns beyond the tested horizon: one muted line, not empty cards. */
+.later-turns { margin: 0.1rem 0 0; font-size: 12.5px; color: var(--muted); }
+.later-turns .badge { margin: 0 0.3rem 0 0.15rem; }
+
+/* Track record: the error column shaded by size, as on the reference site's
+   tables, and the comparison table's best row. */
+.st-key-hz_panel h3 { margin-bottom: 0.4rem !important; }

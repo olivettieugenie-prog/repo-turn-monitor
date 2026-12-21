@@ -265,6 +265,36 @@ def level_scorecard(scored: pd.DataFrame, daily: pd.DataFrame) -> dict:
             "frame": s}
 
 
+def level_benchmarks(frame: pd.DataFrame) -> pd.DataFrame:
+    """Our SOFR level beside its two benchmarks on the same days, as the
+    reference site's model table: mean absolute error, bias (print minus
+    forecast, so positive means the forecast was too low), worst miss, the
+    share of days each was closest to the print (ties split evenly), and the
+    gain in mean error over naive. Takes level_scorecard's frame.
+
+    AR(1) is put on the level scale the same way the model is: the target's
+    top of range plus the 60-day median plus its deviation forecast."""
+    s = frame.dropna(subset=["realised_sofr_pct", "implied_sofr_pct", "naive_sofr"]).copy()
+    if not len(s):
+        return pd.DataFrame()
+    fc = {"model": s["implied_sofr_pct"], "naive": s["naive_sofr"]}
+    if "ar1_bp" in s and s["ar1_bp"].notna().all():
+        fc["ar1"] = s["implied_sofr_pct"] + (s["ar1_bp"] - s["forecast_bp"]) / 100
+    err = pd.DataFrame({k: (s["realised_sofr_pct"] - v) * 100 for k, v in fc.items()})
+    a = err.abs().round(6)
+    best = a.eq(a.min(axis=1), axis=0)
+    share = best.div(best.sum(axis=1), axis=0).sum() / len(a)
+    mae_naive = a["naive"].mean()
+    rows = []
+    for k in err:
+        rows.append({"model": k, "n": len(a), "mae_bp": a[k].mean(), "bias_bp": err[k].mean(),
+                     "worst_bp": a[k].max(), "closest_share": share[k],
+                     "gain_vs_naive": (1 - a[k].mean() / mae_naive) if k != "naive" and mae_naive
+                     else float("nan")})
+    order = {"model": 0, "ar1": 1, "naive": 2}
+    return pd.DataFrame(rows).sort_values("model", key=lambda c: c.map(order)).reset_index(drop=True)
+
+
 def desk_cutoff_utc(target) -> pd.Timestamp:
     t = pd.Timestamp(target)
     return pd.Timestamp(t.year, t.month, t.day, DESK_CUTOFF_HOUR_ET, tz=ET).tz_convert("UTC")

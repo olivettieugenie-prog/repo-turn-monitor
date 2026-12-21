@@ -229,11 +229,17 @@ with head, st.container(key="page_head"):
     asof = dict(rates=desk.long_date(daily["date"].max(), LANG),
                 rrp=desk.long_date(TILE_DATE["rrp"], LANG),
                 tga=desk.long_date(TILE_DATE["tga"], LANG))
-    st.caption(T["hdr_asof"].format(run=desk.run_time_et(LIVE_ROW["run_time_utc"], LANG),
-                                    target=desk.long_date(LIVE_ROW["target_date"], LANG), **asof)
-               if LIVE_ROW is not None else T["hdr_asof_nolive"].format(**asof))
+    # One status line under the title, with a dot that says whether the next
+    # run is still on time (reference site's "site updated" line): the dates
+    # first, then when they should next move.
+    parts = [T["hdr_asof"].format(run=desk.run_time_et(LIVE_ROW["run_time_utc"], LANG),
+                                  target=desk.long_date(LIVE_ROW["target_date"], LANG), **asof)
+             if LIVE_ROW is not None else T["hdr_asof_nolive"].format(**asof)]
+    late = False
     if LIVE_ROW is not None:
-        st.caption(desk.next_update_line(LIVE_ROW["run_time_utc"], LANG))
+        parts.append(desk.next_update_line(LIVE_ROW["run_time_utc"], LANG))
+        late = pd.Timestamp.now(tz="UTC") > desk.next_run_utc(LIVE_ROW["run_time_utc"])
+    st.html(dashboard.status_line_html(" · ".join(parts), late))
 
 # ---------------------------------------------------------------- desk row
 STATE = roll_cost.build_state(daily, LIVE_ROW, oos)
@@ -266,9 +272,29 @@ TABLES: dict[str, pd.DataFrame] = {"dl_strip": pd.DataFrame(
       "date": pd.Timestamp(t["date"]).date()} for t in TILES])}
 
 
-def show_table(key: str, view: pd.DataFrame, raw: pd.DataFrame, signed=(), **kw) -> None:
+def _mix(a: str, b: str, t: float) -> str:
+    """Hex colour t of the way from a to b."""
+    pa = [int(a[i:i + 2], 16) for i in (1, 3, 5)]
+    pb = [int(b[i:i + 2], 16) for i in (1, 3, 5)]
+    return "#" + "".join(f"{round(x + (y - x) * t):02X}" for x, y in zip(pa, pb))
+
+
+def shade_style(values: pd.Series) -> list[str]:
+    """Background by size for an error column, from the surface to the grid
+    colour: the larger the miss, the darker the cell (reference site's
+    tables). Grey only, so the signed colour of the text still reads."""
+    x = pd.to_numeric(values.astype(str).str.replace("\u2212", "-").str.replace(",", "."),
+                      errors="coerce").abs()
+    top = x.max() if x.notna().any() and x.max() > 0 else 1.0
+    return [f"background-color: {_mix(C['surface'], GRID, 0.9 * min(v / top, 1))}" if v == v else ""
+            for v in x]
+
+
+def show_table(key: str, view: pd.DataFrame, raw: pd.DataFrame, signed=(), shade=(), **kw) -> None:
     TABLES[key] = raw
     styled = view.style.map(signed_style, subset=list(signed)) if signed else view
+    if shade:
+        styled = (styled if signed else view.style).apply(shade_style, subset=list(shade))
     st.dataframe(styled, hide_index=True, width="stretch", row_height=kw.pop("row_height", 28),
                  **kw)
 
@@ -340,7 +366,8 @@ def forward_panel() -> None:
                 if len(tq) else pd.DataFrame(columns=["h"]), on="h", how="left")
 
         order = f["lab"].tolist()
-        x = alt.X("lab:N", sort=order, title=None, axis=alt.Axis(labelAngle=-45))
+        x = alt.X("lab:N", sort=order, title=None,
+                  axis=alt.Axis(labelAngle=0, labelOverlap="parity", labelPadding=6))
         y = alt.Y("y:Q", title=T["fwd_y_top"])
         col = alt.Color("cat:N", title=None, legend=None,
                         scale=alt.Scale(domain=[T["fwd_ctx"], T["fwd_turnq"]], range=[MUTED, RED]))
@@ -583,8 +610,14 @@ def turn_cards(past_only: bool = False) -> None:
             q = roll_cost.turn_quantiles(COEFS, k, STATE.scarcity, STATE.base_bp, left, POLICY)
             c.update(q90_bp=q["q90"], sofr_pct=STATE.target_hi + q["q90"] / 100)
         cards.append(c)
+    # A turn beyond the tested horizon has no number to show, so it goes on
+    # one muted line under the cards rather than in a card of its own.
+    later = [c for c in cards if c.get("outside")]
+    cards = [c for c in cards if not c.get("outside")]
     if cards:
         st.html(dashboard.turn_cards_html(cards, LANG))
+    if later:
+        st.html(dashboard.later_turns_html(later, roll_cost.MAX_TESTED_DAYS, LANG))
 
 
 def with_naive(frame: pd.DataFrame) -> pd.DataFrame:
@@ -663,6 +696,22 @@ def track_panel() -> None:
                 days=", ".join(desk.long_date(x, LANG) for x in tm["missing"]))
         a4.caption(cap4)
 
+        level_chart(s)
+        bench = desk.level_benchmarks(s)
+        if len(bench):
+            names = {"model": T["lb_model"], "ar1": "AR(1)", "naive": T["lb_naive"]}
+            bview = pd.DataFrame({
+                T["lb_name"]: bench["model"].map(names),
+                T["lb_mae"]: fmt_col(bench["mae_bp"], 2),
+                T["lb_bias"]: fmt_col(bench["bias_bp"], 2, sign=True),
+                T["lb_worst"]: fmt_col(bench["worst_bp"], 1),
+                T["lb_best"]: fmt_col(100 * bench["closest_share"], 0) + "\u00a0%",
+                T["lb_gain"]: [("–" if g != g else n(100 * g, 0, sign=True) + "\u00a0%")
+                               for g in bench["gain_vs_naive"]],
+            })
+            show_table("dl_level_bench", bview, bench, signed=[T["lb_gain"]])
+            st.caption(T["lb_cap"].format(n=int(bench["n"].iloc[0])))
+
         v = s.sort_values("target_date", ascending=False)
         view = pd.DataFrame({
             T["tr_target"]: date_col(v["target_date"]),
@@ -679,8 +728,55 @@ def track_panel() -> None:
             T["tr_sofr_real"]: fmt_col(v["realised_sofr_pct"], 2),
             T["tr_hit_level"]: [T["yes"] if h == 1 else T["no"] for h in v["level_hit"]],
         })
-        show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"], T["miss_err"]], height=280)
-        st.caption(T["trk_cap"])
+        with st.expander(T["trk_log"].format(n=len(v))):
+            show_table("dl_live", view, v, signed=[T["tr_fc"], T["tr_real"], T["miss_err"]],
+                       shade=[T["miss_err"]], height=280)
+            st.caption(T["trk_cap"])
+
+
+def level_chart(s: pd.DataFrame) -> None:
+    """The SOFR the Forecast page showed for each day against the SOFR that
+    printed, with the 80% range as a flat band and naive (the last published
+    SOFR) dashed: the reference site's "forecast and market over the period"
+    chart, on the headline scale."""
+    d = s.dropna(subset=["realised_sofr_pct", "implied_sofr_pct"]).copy()
+    if len(d) < 2:
+        return
+    d["date_s"] = date_col(d["target_date"])
+    for c in ("implied_sofr_pct", "implied_sofr_lo_pct", "implied_sofr_hi_pct",
+              "realised_sofr_pct", "naive_sofr"):
+        d[c + "_s"] = fmt_col(d[c], 3)
+    d["err_s"] = fmt_col(100 * (d["realised_sofr_pct"] - d["implied_sofr_pct"]), 1, sign=True)
+    x = alt.X("target_date:T", title=None, axis=alt.Axis(format="%d %b", labelAngle=0,
+                                                         tickCount="day", labelOverlap="greedy"))
+    yscale = alt.Scale(zero=False, nice=True)
+    tt = [alt.Tooltip("date_s:N", title=T["tt_date"]),
+          alt.Tooltip("realised_sofr_pct_s:N", title=T["lc_print"]),
+          alt.Tooltip("implied_sofr_pct_s:N", title=T["lc_model"]),
+          alt.Tooltip("implied_sofr_lo_pct_s:N", title=T["lc_lo"]),
+          alt.Tooltip("implied_sofr_hi_pct_s:N", title=T["lc_hi"]),
+          alt.Tooltip("naive_sofr_s:N", title=T["lb_naive"]),
+          alt.Tooltip("err_s:N", title=T["lc_err"])]
+    band = (alt.Chart(d).mark_area(color=BAND, opacity=0.9)
+            .encode(x=x, y=alt.Y("implied_sofr_lo_pct:Q", scale=yscale, title=T["lc_y"]),
+                    y2="implied_sofr_hi_pct:Q"))
+    naive = (alt.Chart(d.dropna(subset=["naive_sofr"]))
+             .mark_line(color=MUTED, strokeWidth=1.2, strokeDash=[4, 3], interpolate="linear")
+             .encode(x=x, y=alt.Y("naive_sofr:Q", scale=yscale)))
+    model = (alt.Chart(d).mark_line(color=BLUE, strokeWidth=2, point=alt.OverlayMarkDef(size=28))
+             .encode(x=x, y=alt.Y("implied_sofr_pct:Q", scale=yscale), tooltip=tt))
+    printed = (alt.Chart(d).mark_line(color=INK, strokeWidth=2, point=alt.OverlayMarkDef(size=28))
+               .encode(x=x, y=alt.Y("realised_sofr_pct:Q", scale=yscale), tooltip=tt))
+    hover = alt.selection_point(on="pointerover", nearest=True, fields=["target_date"], empty=False,
+                                clear="pointerout")
+    rule = (alt.Chart(d).mark_rule(color=MUTED, strokeWidth=1)
+            .encode(x=x, opacity=alt.condition(hover, alt.value(0.6), alt.value(0)), tooltip=tt)
+            .add_params(hover))
+    st.html(dashboard.legend_html([(T["lc_print"], INK, "line"), (T["lc_model"], BLUE, "line"),
+                                   (T["lc_band"], BAND, "band"), (T["lb_naive"], MUTED, "dash")],
+                                  T["lc_title"]))
+    st.altair_chart(style((band + naive + rule + model + printed).properties(height=260)),
+                    width="stretch")
 
 
 def evolution_panel() -> None:
@@ -964,49 +1060,56 @@ CALC_NOTE_ARGS: dict = {}   # the full calculator note goes to Method
 
 
 def calc_panel() -> None:
+    """Inputs on the left, the answer on the right, so the panel uses the
+    full width and reads as question then answer."""
     first = max(STATE.anchor_date, today())
     first = first if market_calendar.is_business_day(first) else market_calendar.next_business_day(first)
     with st.container(border=True, key="calc_panel"):
         st.subheader(T["calc_title"], anchor="term-roll")
         st.caption(T["calc_benchmark"])
         fmt = "DD/MM/YYYY" if LANG == "fr" else "YYYY/MM/DD"
-        c1, c2 = st.columns(2)
-        s_ = c1.date_input(T["calc_start"], value=first.date(), format=fmt, key="calc_start")
-        e_ = c2.date_input(T["calc_end"], value=(first + pd.Timedelta(days=28)).date(),
-                           format=fmt, key="calc_end")
-        q_ = st.number_input(T["calc_quote"], value=round(STATE.target_hi + STATE.base_bp / 100, 2),
-                             step=0.01, format="%.2f", key="calc_quote")
+        left, right = st.columns([1, 1.15], gap="large")
+        with left:
+            c1, c2 = st.columns(2)
+            s_ = c1.date_input(T["calc_start"], value=first.date(), format=fmt, key="calc_start")
+            e_ = c2.date_input(T["calc_end"], value=(first + pd.Timedelta(days=28)).date(),
+                               format=fmt, key="calc_end")
+            q_ = st.number_input(T["calc_quote"],
+                                 value=round(STATE.target_hi + STATE.base_bp / 100, 2),
+                                 step=0.01, format="%.2f", key="calc_quote")
         res = roll_cost.price(s_, e_, q_, STATE, COEFS, forward=FWD)
-        if res["days"].empty:
-            st.warning(T["calc_empty"])
-            return
-        if res["too_early"]:
-            st.warning(T["calc_early"].format(date=desk.long_date(STATE.anchor_date, LANG)))
-        if res["fomc"]:
-            st.warning(T["calc_fomc"].format(
-                dates=", ".join(desk.long_date(x, LANG) for x in res["fomc"])))
-        if res.get("untested"):
-            st.warning(T["calc_untested"].format(
-                max=roll_cost.MAX_TESTED_DAYS,
-                dates=", ".join(desk.long_date(x, LANG) for x in res["untested"])))
-        if res["year_end"] and not res["fomc"] and not res["too_early"] and not res.get("untested"):
-            year_end_block(res)
-        if "central_pct" not in res:
-            return
-        m1, m2 = st.columns(2)
-        m1.metric(T["calc_central"], f"{n(res['central_pct'], 3)}\u00a0%")
-        m2.metric(T["calc_p90"], f"{n(res['p90_pct'], 3)}\u00a0%")
-        m3, m4 = st.columns(2)
-        m3.metric(T["calc_be"], f"{n(res['breakeven_bp'], 1, sign=True)}\u00a0{BP}")
-        m4.metric(T["calc_be_p90"], f"{n(res['breakeven_p90_bp'], 1, sign=True)}\u00a0{BP}")
-        v = roll_cost.verdict(res)
-        if v:
-            args = {"q": n(q_, 2), "be": n(abs(res["breakeven_bp"]), 1),
-                    "be90": n(abs(res["breakeven_p90_bp"]), 1)}
-            st.markdown(f"**{T['calc_' + v].format(**args)}**")
-        r = res["rates"]
-        CALC_NOTE_ARGS.update(n=res["n_days"], k=len(r), t=int(r["kind"].notna().sum()))
-        st.caption(T["calc_note_short"].format(**CALC_NOTE_ARGS))
+        with right:
+            if res["days"].empty:
+                st.warning(T["calc_empty"])
+                return
+            if res["too_early"]:
+                st.warning(T["calc_early"].format(date=desk.long_date(STATE.anchor_date, LANG)))
+            if res["fomc"]:
+                st.warning(T["calc_fomc"].format(
+                    dates=", ".join(desk.long_date(x, LANG) for x in res["fomc"])))
+            if res.get("untested"):
+                st.warning(T["calc_untested"].format(
+                    max=roll_cost.MAX_TESTED_DAYS,
+                    dates=", ".join(desk.long_date(x, LANG) for x in res["untested"])))
+            if res["year_end"] and not res["fomc"] and not res["too_early"] \
+                    and not res.get("untested"):
+                year_end_block(res)
+            if "central_pct" not in res:
+                return
+            m1, m2 = st.columns(2)
+            m1.metric(T["calc_central"], f"{n(res['central_pct'], 3)}\u00a0%")
+            m2.metric(T["calc_p90"], f"{n(res['p90_pct'], 3)}\u00a0%")
+            m3, m4 = st.columns(2)
+            m3.metric(T["calc_be"], f"{n(res['breakeven_bp'], 1, sign=True)}\u00a0{BP}")
+            m4.metric(T["calc_be_p90"], f"{n(res['breakeven_p90_bp'], 1, sign=True)}\u00a0{BP}")
+            v = roll_cost.verdict(res)
+            if v:
+                args = {"q": n(q_, 2), "be": n(abs(res["breakeven_bp"]), 1),
+                        "be90": n(abs(res["breakeven_p90_bp"]), 1)}
+                st.markdown(f"**{T['calc_' + v].format(**args)}**")
+            r = res["rates"]
+            CALC_NOTE_ARGS.update(n=res["n_days"], k=len(r), t=int(r["kind"].notna().sum()))
+            st.caption(T["calc_note_short"].format(**CALC_NOTE_ARGS))
 
 
 # Three pages, each rendering only its own content: st.navigation runs one
@@ -1023,9 +1126,7 @@ def forecast_page() -> None:
     with col_fwd:
         forward_panel()
     turn_cards()
-    col_calc, _ = st.columns([1.2, 1])
-    with col_calc:
-        calc_panel()
+    calc_panel()
 
 
 def track_page() -> None:
