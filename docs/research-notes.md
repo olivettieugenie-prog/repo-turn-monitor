@@ -497,4 +497,5 @@ FRED times out from the author's network and is optional.
 
 ## LLM use
 
-Claude (Anthropic), in chat and through Claude Code, was used for data collection, code drafting, debugging and exploratory analysis. OpenAI Codex was used on 16 December 2026 for an independent review of the repository, the forecast timing, the benchmarks and the reported results; its findings are listed under Peer review below, with what was confirmed and changed. No prompt log is committed.
+Claude (Anthropic), in chat and through Claude Code, was used for data collection, code drafting, debugging and exploratory analysis. OpenAI Codex was used on 16 December 2026 for an independent review of the repository, the forecast timing, the benchmarks and the reported results; its findings are listed under Peer review below, with what was confirmed and changed.
+
