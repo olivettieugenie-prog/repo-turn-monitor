@@ -89,6 +89,22 @@ class TestLiveForwardPath(unittest.TestCase):
         self.assertTrue((self.f["tested"] == (self.f["h"] <= tested).astype(int)).all())
         self.assertTrue(self.f["date"].is_monotonic_increasing)
 
+    def test_calendar_flags_match_the_calendar_at_every_horizon(self):
+        """Until 23 Dec 2026 the days between the as-of date and the target
+        were left out, so month_start and mid_settle stayed on for later days
+        of the same month."""
+        from build_dataset import calendar_flags
+        from market_calendar import business_days, next_business_day
+        for as_of in ("2026-11-24", "2026-12-10", "2026-12-21"):
+            as_of = pd.Timestamp(as_of)
+            dates = pd.Series(business_days("2026-09-01", as_of))
+            truth = calendar_flags(pd.Series(business_days("2026-09-01", "2027-04-30"))).set_index("date")
+            t = as_of
+            for h in range(1, 21):
+                t = next_business_day(t)
+                want = {c: int(truth.at[t, c]) for c in self.fn.FLAGS}
+                self.assertEqual(self.fn.target_flags(dates, t), want, f"{as_of.date()} h={h}")
+
     def test_ranges_where_the_history_has_the_horizon(self):
         have = self.f[self.f["h"].isin(fb.HORIZONS)]
         self.assertTrue((have["lo80_bp"] < have["forecast_bp"]).all())

@@ -98,9 +98,13 @@ def latest_level(path: Path, col: str) -> tuple[str, float, float]:
 # ------------------------------------------------------------- features
 def target_flags(dates: pd.Series, target: pd.Timestamp) -> dict:
     """Calendar flags for `target`, defined exactly as build_dataset.py defines
-    them: the future business days are added so the month can be completed."""
-    future = business_days(target, target + pd.Timedelta(days=70))
-    alld = pd.Series(pd.DatetimeIndex(dates).union(future))
+    them. Every business day after the last data date is added, those before
+    `target` included: month_start and mid_settle mark the first settlement day
+    of a month and the first on or after the 15th, so a gap before `target`
+    would make it look like that first day. The days after it complete its month."""
+    known = pd.DatetimeIndex(dates)
+    future = business_days(known.max() + pd.Timedelta(days=1), target + pd.Timedelta(days=70))
+    alld = pd.Series(known.union(future))
     f = calendar_flags(alld).set_index("date").loc[target]
     return {c: int(f[c]) for c in FLAGS}
 

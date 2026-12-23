@@ -32,7 +32,7 @@ Which public factors explain the daily gap between SOFR and the Fed's administer
     python src/backtest_carry.py   # the cash placement rule
     python src/turn_value.py       # what the 90% line is worth over a turn
     python src/confidence.py       # does disagreement between forecasts flag hard days?
-    python src/importance.py       # permutation importance, read by the Research page
+    python src/importance.py       # permutation importance, read by the How it works page
     python -m unittest discover -s tests -v   # the test suite, also run by .github/workflows/tests.yml
     streamlit run app.py           # the app
 
@@ -64,7 +64,7 @@ GitHub starts scheduled runs late. From 9 November to 10 December 2026 every sch
 
 `forward.csv` is replaced on every run. `src/archive.py append` adds it to `forward_archive.csv`, one row per run and horizon, and stores with each month-end and quarter-end row the calibrated turn quantiles (q50, q90, q95) the app showed that day. `python src/archive.py backfill origin/data` rebuilt the archive from the history of the data branch, where every commit kept its `forward.csv`, `forecast.csv` and `daily.csv`: 39 runs from 10 November 2026, with quantiles from 13 November (the first commits had no `daily.csv`, so those runs keep their path without quantiles rather than borrow a later table). The quantile coefficients last changed on 10 November 2026, before the first of those runs, so the recomputed quantiles are the ones the app showed. The coefficient file changed again on 11 December 2026, so a backfill rerun after that date would have rebuilt different November quantiles. Since 21 December 2026 the archive is append-only: `merge` keeps the row already archived when a run is written twice, `backfill` only adds runs the archive lacks, and each new row stores the code commit (`model_sha`), a hash of the turn coefficient and median-policy files (`coefs_hash`), the archive time and `q_source` (live or backfill). The November rows predate these columns and carry them empty.
 
-The app scores the archive against the prints: how one turn's forecast moved run after run, and the live record by horizon against the naive carry-forward. Until 21 December 2026 that record compared each forecast with the deviation from the 60-day median recomputed on the target day, while the forward backtest holds the median at the forecast origin. Those are different problems. The live score now uses the median stored with each forecast, as the backtest does, and adds the error in published SOFR against the implied SOFR the row showed. On the archive of 18 December, 80% range coverage by horizon moved from 80.0%, 72.2%, 72.2% and 85.8% to 80.0%, 72.2%, 67.8% and 78.8% (1, 2 to 5, 6 to 10, 11 to 20 days; at 11 to 20 days 89 of 113 instead of 97). Rows overlap across horizons, so they are not independent observations.
+The app scores the archive against the prints: how one turn's forecast moved run after run, and the live record by horizon against the naive carry-forward. Until 21 December 2026 that record compared each forecast with the deviation from the 60-day median recomputed on the target day, while the forward backtest holds the median at the forecast origin. Those are different problems. The live score now uses the median stored with each forecast, as the backtest does, and adds the error in published SOFR against the implied SOFR the row showed. On the archive of 18 December, 80% range coverage by horizon moved from 80.0%, 72.2%, 72.2% and 85.8% to 80.0%, 72.2%, 67.8% and 78.8% (1, 2 to 5, 6 to 10, 11 to 20 days; at 11 to 20 days 89 of 113 instead of 97). Rows overlap across horizons, so they are not independent observations. Runs up to 22 December 2026 also carry a calendar error, described under Correction of 23 December 2026.
 
 What exists when the job runs, on settlement day D at 9:37 a.m. ET (winter) or 10:37 a.m. ET (summer):
 
@@ -79,7 +79,7 @@ What exists when the job runs, on settlement day D at 9:37 a.m. ET (winter) or 1
 
 So the forecast for D is available only on the morning of D: the model needs SOFR for D−1, which the NY Fed publishes at 8:00 a.m. on D. It is a same-day nowcast of the rate that D's trades will set, not a decision made the evening before.
 
-The app has three pages in the top navigation (`st.navigation`), and each visit runs only its own page. Forecast leads with the answer: the next print with its 80% range, the next turn with its 90% line (or the year-end history), and the live hit rate with its 95% Wilson interval; then cards for the last turn (scored against the 90% line the app showed the day before) and the next ones, the market strip, the forward calendar, Next turns and the calculator. Track record holds the same-day call, the morning note from a fixed template in `src/i18n.py` (`src/desk.py` holds the logic), and the full log scored every day: hit rate, mean error against AR(1) and naive, and issue time against print time, filterable to the last 7 or 30 days. Research holds the backtests. The implied level is exact, not approximate: `build_dataset.py` defines the deviation as SOFR minus the top of the target range minus the trailing 60-day median of that spread, all known the day before, so SOFR = top of range + (median + deviation) / 100, which `tests/test_live.py` checks on every day of the data. The panel warns when the forecast targets a day more than one business day back, and adds the RMSE against AR(1) once 20 target days have been scored.
+The app has two pages in the top navigation (`st.navigation`), and each visit runs only its own page. Forecast has two tabs. Its Forecast tab leads with the next print and the next turn, beside one chart of our model, AR(1) and naive against the published SOFR, then the table of which model did best, the term-versus-roll calculator and the forward calendar. Its Performance tab scores every live forecast: prints inside the shown range with a 95% Wilson interval, mean error against naive, issue time against a 10:00 a.m. ET cutoff, filterable to the last 7 or 30 days, then how one turn's forecast moved and the record by horizon. How it works holds the method, the turn benchmark table, the limits and, folded, the full research. Dated entries below use the earlier page names: Track record is now the Performance tab, Research is now How it works. The implied level is exact, not approximate: `build_dataset.py` defines the deviation as SOFR minus the top of the target range minus the trailing 60-day median of that spread, all known the day before, so SOFR = top of range + (median + deviation) / 100, which `tests/test_live.py` checks on every day of the data. The panel warns when the forecast targets a day more than one business day back, and adds the RMSE against AR(1) once 20 target days have been scored.
 
 The layout borrows from a classmate's public French power-price forecast (github.com/mollinjulien/prix-electricite-france): answer first, horizon cards, a separate performance tab, every issued forecast archived and scored in public, and a confidence level from model disagreement (tested here, not kept on the pages). Only the ideas were taken; that site's models are not public.
 
@@ -448,6 +448,21 @@ A second independent review (OpenAI Codex) audited the method and recalculated t
 
 **Timing headline.** The Track record headline is now the count of forecasts ready by 10:00 a.m. ET on the settlement day, 0 of 27 on 21 December, not the count issued before the print, which a same-day nowcast always passes. No scheduling change was made: GitHub's scheduled runs start hours late (Live forecast, above), and a reliable morning run needs a scheduler the project does not have.
 
+## Correction of 23 December 2026
+
+**Calendar flags beyond one day ahead.** The live job builds the calendar flags of each future day in `forecast_next.target_flags`. It left out the settlement days between the as-of date and the target, so a later day of a month could look like the month's first, and a day after the 15th like the mid-month settlement day. The month-start and mid-month effects then stayed on for the rest of the month. The next-day forecast, the turn quantiles and the backtests were not affected: the first has no day in between, the other two take their flags from the full calendar. Month-end, quarter-end and year-end flags were right.
+
+The error reached the forward path, the ordinary days it prices in the calculator, and the live record by horizon. In the archive to 22 December, 388 of 560 rows (one per as-of date and target) carried a wrong flag, 232 of them already scored, and it moved a forecast by at most 3.2 bp. It raised the forecasts in weeks when SOFR printed high, so it flattered the record. Recalculated with the right flags, on the prints to 21 December:
+
+| days ahead | n | MAE, bp: as issued / corrected | gain over naive: as issued / corrected | 80% range coverage: as issued / corrected |
+|---|---|---|---|---|
+| 1 | 27 | 1.41 / 1.41 | +16% / +16% | 81% / 81% |
+| 2 to 5 | 98 | 2.58 / 2.88 | +28% / +20% | 74% / 68% |
+| 6 to 10 | 100 | 3.10 / 3.69 | +37% / +26% | 71% / 65% |
+| 11 to 20 | 131 | 2.16 / 2.70 | +40% / +25% | 82% / 71% |
+
+The archive keeps every forecast as it was issued, so the app's table still includes those rows and says so in its caption. `tests/test_forward.py` now checks the flags at all 20 horizons.
+
 ## Extensions left out for lack of time
 
 The model forecasts the *size* of the deviation, and that is thrown away by a binary overnight decision. It should matter for the term choice, whether to lend overnight or out to a week or a month, where a few basis points compound over the term. Testing that needs term repo rates, which are not in the free sources used here.
@@ -462,11 +477,9 @@ Done (16 December 2026): SRF take-up refreshed daily, live bias, errors by day t
 
 Done (11 December 2026): second pass, above: the last print in the one-day turn fit, year-end history re-based, the inputs behind each turn line; window length and foreign reporting dates tested and not adopted.
 
-Done (December 2026): three pages with the answer first; forward-path archive with backfill; issue time checked against print time; a confidence level from model disagreement, backtested and kept as a documented result (it does not help on turns).
+Done (December 2026): the answer first; forward-path archive with backfill; issue time checked against print time; a confidence level from model disagreement, backtested and kept as a documented result (it does not help on turns).
 
 Done earlier: data pipeline with no-look-ahead assertions; walk-forward two-stage LASSO with a Diebold-Mariano test against AR(1); carry backtest; 80% prediction intervals; rival specifications and permutation importance; the daily live forecast committed to the `data` branch by GitHub Actions; and the Streamlit app in English and French with the desk view, next turns, the term-versus-roll calculator and the Standing Repo Facility. The test suite runs the app through AppTest in both languages and themes.
-
-Next: the written report (two pages at most, per the course instructions of 16 December 2026).
 
 ## The administered-rate table
 

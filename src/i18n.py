@@ -1450,7 +1450,10 @@ EN.update({
         "the deviation from the 60-day median stored with the forecast. SOFR error: "
         "the implied SOFR shown against published SOFR, which also counts Fed moves "
         "the path could not know. One target day appears at several horizons, so rows "
-        "overlap and are not independent. Target coverage 80%."
+        "overlap and are not independent. Target coverage 80%. Runs up to 22 Dec 2026 "
+        "kept the month-start and mid-month effects on too long beyond 1 day ahead, "
+        "which flatters them: recalculated, the gains to that date are +20, +26 and "
+        "+25%, not +28, +37 and +40%."
     ),
     "hz_h": "days ahead",
     "hz_mae": "mean error, bp",
@@ -1602,7 +1605,10 @@ FR.update({
         "le SOFR implicite affiché face au SOFR publié, qui compte aussi les décisions "
         "de la Fed que le chemin ne pouvait pas connaître. Un même jour cible apparaît à "
         "plusieurs horizons : les lignes se recouvrent et ne sont pas indépendantes. "
-        "Couverture cible 80 %."
+        "Couverture cible 80 %. Les passages jusqu'au 22 déc. 2026 gardaient trop "
+        "longtemps les effets de début et de milieu de mois au-delà de 1 jour, ce qui "
+        "les flatte : recalculés, les gains à cette date sont de +20, +26 et +25 %, "
+        "et non +28, +37 et +40 %."
     ),
     "hz_h": "jours d'avance",
     "hz_mae": "erreur moyenne, pb",
